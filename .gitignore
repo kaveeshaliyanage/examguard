@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 frontend/.env.local
+deploy/secrets/
 kaggle.json
 *.pem
 
@@ -18,12 +19,17 @@ ai/.pytest_cache/
 ai/.mypy_cache/
 ai/models/*.joblib
 ai/models/*.meta.json
+ai/models/*.splits.json
 ai/models/MODEL_CARD.md
+ai/models/authorship-test.jsonl
+ai/models/authorship.splits.json
+ai/mlruns/
 ai/data/*.jsonl
 ai/data/manifest.json
 ai/data-authorship/
 ai/data-external/
 ai/build/
+research/reports/
 *.pyc
 
 # node
@@ -58,3 +64,6 @@ runner/**/__pycache__/
 
 # vercel cli link
 .vercel/
+
+# Generated research benchmark runs (large, reproducible from the manifest)
+ai/research/reports/

@@ -71,7 +71,6 @@ class PairCandidate(StrictModel):
 
 class PairConfig(StrictModel):
     minAnswerChars: int = 20
-    similarityThreshold: float = 0.5
     rareDfMax: int = 3
     timingWindowSeconds: int = 120
     maxFindings: int = 500

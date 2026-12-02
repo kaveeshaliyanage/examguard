@@ -37,15 +37,10 @@ app = FastAPI(
 
 
 def require_token(x_analysis_token: str | None = Header(default=None)) -> None:
-    """Enforce the shared backend secret whenever ANALYSIS_TOKEN is configured.
-
-    Compose keeps the service on a private network and leaves the token unset. A deployment that
-    exposes the service publicly (Render's free plan has no private services) must set it on both
-    the backend and this service.
-    """
+    """Fail closed when the shared backend secret is missing or incorrect."""
     expected = os.environ.get("ANALYSIS_TOKEN")
     if not expected:
-        return
+        raise HTTPException(status_code=503, detail="The analysis token is not configured")
     if x_analysis_token is None or not hmac.compare_digest(x_analysis_token, expected):
         raise HTTPException(status_code=401, detail="Invalid analysis token")
 

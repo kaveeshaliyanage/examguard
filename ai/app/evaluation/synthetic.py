@@ -148,7 +148,7 @@ def build_pair_dataset() -> tuple[PairAnalysisRequest, dict[tuple[str, str], int
         modelVersion="synthetic-1.0",
         questions=QUESTIONS,
         candidates=candidates,
-        config=PairConfig(minAnswerChars=20, similarityThreshold=0.5, rareDfMax=3,
+        config=PairConfig(minAnswerChars=20, rareDfMax=3,
                           timingWindowSeconds=120, maxFindings=500),
     )
     return request, labels
