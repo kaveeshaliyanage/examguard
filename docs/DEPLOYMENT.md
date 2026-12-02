@@ -1,7 +1,9 @@
 # Deployment
 
-Two paths exist. Local development uses `docker-compose.yml` and builds from source. Production
-uses `docker-compose.prod.yml` and pulls immutable images from GHCR.
+Two paths exist. Local development uses `docker-compose.yml` and builds from source. The current
+production topology uses `docker-compose.prod.yml` and pulls immutable images from GHCR. The approved
+production target is a single EU/EEA VPS; the legacy cloud guide below is not EU-resident and is not
+the launch topology.
 
 ## Branches
 
@@ -65,9 +67,16 @@ GitHub secrets for the optional deploy job:
 
 ## What is published
 
-Only the frontend port. MySQL, the AI service and the backend are on the compose network.
+Only the frontend port. MySQL, the AI service, the runner and the backend are on the compose network.
 `frontend/nginx.conf` proxies `/api/` to `backend:8080`, so the browser never talks to the backend
 directly and CORS stays closed by default.
+
+### Liveness and readiness
+
+`GET /api/health` reports process liveness only. `GET /api/ready` checks the database, analysis
+service and code runner and returns `503` if any is unavailable. Compose health checks, `--wait` and
+`scripts/deploy.sh` use readiness, so a running but unusable backend is not treated as healthy. The
+AI and runner containers continue to use their own `/health` endpoints.
 
 ## Code runner
 
@@ -92,12 +101,31 @@ egress); it is not a proven security boundary for hostile code. Keep it internal
 
 ## Exam PIN email
 
-PIN emails are opt-in and never block an exam: when delivery fails, the lecturer still receives the
-PIN once in the **Access PIN** card and the affected roster addresses are listed as
-`failedRecipients`.
+PIN emails are opt-in and use a transactional outbox. Issuing a PIN stores its BCrypt hash, audit
+entry and one AES-256-GCM-encrypted job per roster address in the same database transaction. The API
+returns the PIN once and a `queued` count; it does not wait for SMTP. A background worker claims jobs
+atomically, recovers expired leases after a crash, retries failures with backoff, and removes
+ciphertext after success or terminal failure. Rotating a PIN supersedes older pending and failed jobs
+so a stale delivery can never resurrect an old PIN.
+
+The **Access PIN** card polls delivery status while work is pending or retrying. Owners can retry a
+failed current-generation job; dead-lettered and superseded jobs require a new PIN. SMTP acceptance
+is not proof of inbox delivery, and raw SMTP errors, recipients and PINs are not written to application
+logs.
+
+The outbox master key is required at startup even when mail is disabled. Local compose supplies a
+development-only key. Production must mount a Base64-encoded 32-byte AES key as a restricted Docker
+secret and set `OUTBOX_MASTER_KEY_FILE` and `OUTBOX_KEY_ID`; never place the key in an environment file,
+source control or an unencrypted backup.
+
+**Rotating the key.** Generate a new key, then restart with `OUTBOX_KEY_ID`/`OUTBOX_MASTER_KEY` set to
+the new pair and the old pair in `OUTBOX_RETIRED_KEYS=old-id:old-base64` (production:
+`OUTBOX_RETIRED_KEYS_FILE`, a restricted file with the same content). Retired keys are only used to
+decrypt. On startup every identity photo is re-encrypted under the new key (the log reports the count);
+once the outbox shows no pending or failed jobs created before the rotation, remove the retired entry.
 
 **Local compose** starts Mailpit next to the stack. The backend gets `MAIL_ENABLED=true`,
-`MAIL_HOST=mailpit`, `MAIL_PORT=1025` by default, so issuing a PIN sends it to the catcher:
+`MAIL_HOST=mailpit`, `MAIL_PORT=1025` by default, so issuing a PIN queues mail for the catcher:
 
 - SMTP: `localhost:1025`
 - Web inbox: <http://localhost:8025>
@@ -115,10 +143,21 @@ MAIL_PASSWORD=<password>
 MAIL_SMTP_AUTH=true
 MAIL_STARTTLS=true
 MAIL_FROM=exams@your-domain.example
+MAIL_SMTP_CONNECTION_TIMEOUT_MS=5000
+MAIL_SMTP_READ_TIMEOUT_MS=10000
+MAIL_SMTP_WRITE_TIMEOUT_MS=10000
+OUTBOX_MASTER_KEY_FILE=/opt/examguard/deploy/secrets/outbox_master_key
+OUTBOX_KEY_ID=v1
 ```
 
+SMTP connection, read and write operations default to 5, 10 and 10 seconds. Override the three
+`MAIL_SMTP_*_TIMEOUT_MS` values only when the relay's documented limits require it: a PIN send holds
+the exam row lock so a concurrent rotation cannot commit a new generation midway through delivery.
+
 `docker-compose.prod.yml` defaults `MAIL_ENABLED=false` so a deployment without a relay never
-attempts delivery. Cloud (Render) sets the same variables as secrets in the dashboard.
+attempts delivery. Cloud (Render) sets the same variables as secrets in the dashboard. Configure
+SPF, DKIM and DMARC for the sending domain and verify that the relay processes and stores mail in the
+EU/EEA before launch.
 
 ## Rollback
 
@@ -151,7 +190,12 @@ The authorship classifier uses the same switch: `USE_LEARNED_FUSION=true` plus
 transparent rule weights score stylometry. Either path caps the score at 54, so deployment cannot
 change the MEDIUM band ceiling. `/health` reports `authorshipAvailable` and `authorshipScoreCap`.
 
-## Cloud deployment: Render + Supabase + Vercel
+## Legacy cloud option: Render + Supabase + Vercel
+
+This path is retained for development history, not as the approved production deployment. Its
+Singapore example does not meet the required EU/EEA residency, and it has no code runner, so
+`/api/ready` remains `503` and the preflight connection step cannot pass. Use the EU/EEA VPS Compose
+topology for the production target.
 
 ```
 Browser ──HTTPS──> Vercel (static SPA)
@@ -172,7 +216,7 @@ a value from the one before it.
 | --- | --- | --- |
 | Render free instances sleep after 15 idle minutes | First request takes 30–60 s; nothing runs while asleep | Open the site a few minutes before an exam. Students' heartbeats keep it awake during the exam |
 | Deadline job sleeps with the API | An attempt that expires while asleep is auto-submitted a few seconds after wake-up | `submittedAt` is stamped with the deadline itself, and saves past the deadline are always rejected |
-| No code runner | Coding answers stay **ungraded** (never scored zero) | Add a paid private service for the runner later |
+| No code runner | Coding answers stay **ungraded** (never scored zero); `/api/ready` returns 503 and the preflight connection check fails | Add a paid private service for the runner before using this topology for exams |
 | 512 MB RAM per instance | JVM limited via `JAVA_TOOL_OPTIONS` in `render.yaml` | Move to Starter if the API restarts under load (Render shows "Out of memory" in events) |
 | Render free: 750 instance-hours per workspace per month | Two always-awake services would exceed it | Sleeping instances do not use hours; do not add an uptime pinger to both |
 | Supabase free pauses a project after 7 days without traffic | The API fails its health check until you resume the project | Resume it in the Supabase dashboard before an exam, or upgrade |
@@ -225,7 +269,9 @@ before the first boot.
    | `ANALYSIS_BASE_URL` | `https://examguard-ai.onrender.com` (adjust if Render added a suffix to the name) |
    | `CORS_ALLOWED_ORIGINS` | your Vercel production URL, e.g. `https://examguard.vercel.app`. Use a placeholder now and correct it after step 3 |
    | `BOOTSTRAP_ADMIN_EMAIL` | the first administrator's email |
-   | `BOOTSTRAP_ADMIN_PASSWORD` | 12+ characters; you change it after the first sign-in |
+   | `BOOTSTRAP_ADMIN_PASSWORD` | 12+ characters. After the first sign-in, change it under **Account** and remove both bootstrap variables |
+   | `PASSWORD_RESET_URL` | your Vercel origin plus `/reset-password`, e.g. `https://examguard.vercel.app/reset-password`. Reset emails link here; the default points at localhost |
+   | `PHOTO_RETENTION_DAYS` | prefilled `90`; identity photos are deleted automatically this many days after capture |
    | `MAIL_HOST`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | your SMTP relay, or leave empty while `MAIL_ENABLED=false` |
 
    `JWT_SECRET` and `ANALYSIS_TOKEN` are generated by Render; never set them by hand.
@@ -236,7 +282,8 @@ before the first boot.
 `autoDeployTrigger: checksPass` makes Render wait for GitHub CI to pass on `main` before each
 deploy, and `buildFilter` rebuilds a service only when its own folder changed.
 
-The PIN and login throttles count failures per client address, taken from Render's
+The login, registration, PIN and password-reset throttles are stored in the database (`auth_throttle`),
+so they survive restarts and hold across instances. They count per client address, taken from Render's
 `X-Forwarded-For` (`server.forward-headers-strategy: native`, trusting private-range proxies). If
 five wrong PINs from one student start blocking everyone, Render's proxy is connecting from
 outside those ranges: set `SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES` to a regex matching it.

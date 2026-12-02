@@ -64,13 +64,20 @@ services:
       # Exact Vercel production origin, e.g. https://examguard.vercel.app. No wildcards.
       - key: CORS_ALLOWED_ORIGINS
         sync: false
+      # Link sent in password-reset emails: the Vercel origin plus /reset-password,
+      # e.g. https://examguard.vercel.app/reset-password. Without it links point at localhost.
+      - key: PASSWORD_RESET_URL
+        sync: false
+      # Days before pre-exam identity photos are deleted automatically (1-365).
+      - key: PHOTO_RETENTION_DAYS
+        value: "90"
       # First administrator on the empty database. Remove both once you have signed in.
       - key: BOOTSTRAP_ADMIN_EMAIL
         sync: false
       - key: BOOTSTRAP_ADMIN_PASSWORD
         sync: false
-      # Exam PIN email. Keep MAIL_ENABLED=false until an SMTP relay is configured; the PIN is
-      # still shown once to the lecturer.
+      # Exam PIN email. Keep MAIL_ENABLED=false until an SMTP relay and outbox key are configured;
+      # the PIN is still shown once to the lecturer and no jobs are queued.
       - key: MAIL_ENABLED
         value: "false"
       - key: MAIL_HOST
@@ -86,6 +93,14 @@ services:
       - key: MAIL_STARTTLS
         value: "true"
       - key: MAIL_FROM
+        sync: false
+      # Required at startup for encrypted outbox payloads, even when MAIL_ENABLED=false.
+      - key: OUTBOX_MASTER_KEY
+        sync: false
+      - key: OUTBOX_KEY_ID
+        value: "v1"
+      # Only during a key rotation: the previous key as id:base64, used to decrypt (never encrypt).
+      - key: OUTBOX_RETIRED_KEYS
         sync: false
       - key: SEED_DEMO_DATA
         value: "false"

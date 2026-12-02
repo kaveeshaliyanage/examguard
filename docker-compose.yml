@@ -31,8 +31,7 @@ services:
       MODEL_DIR: /app/models
       MIN_PAIR_PRIORITY: ${MIN_PAIR_PRIORITY:-20}
       MIN_INCIDENT_PRIORITY: ${MIN_INCIDENT_PRIORITY:-10}
-    ports:
-      - "${AI_HOST_PORT:-8000}:8000"
+      ANALYSIS_TOKEN: ${ANALYSIS_TOKEN:?set ANALYSIS_TOKEN in .env}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
       interval: 15s
@@ -108,19 +107,33 @@ services:
       JWT_STAFF_TTL_MINUTES: ${JWT_STAFF_TTL_MINUTES:-480}
       JWT_ATTEMPT_TTL_MINUTES: ${JWT_ATTEMPT_TTL_MINUTES:-360}
       ANALYSIS_BASE_URL: http://ai:8000
+      ANALYSIS_TOKEN: ${ANALYSIS_TOKEN:?set ANALYSIS_TOKEN in .env}
       CODE_RUNNER_BASE_URL: http://runner:8000
       RUNNER_TOKEN: ${RUNNER_TOKEN:?set RUNNER_TOKEN in .env}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      PASSWORD_RESET_URL: ${PASSWORD_RESET_URL:-http://localhost:5173/reset-password}
+      PHOTO_RETENTION_DAYS: ${PHOTO_RETENTION_DAYS:-90}
       MAIL_ENABLED: ${MAIL_ENABLED:-true}
       MAIL_HOST: ${MAIL_HOST:-mailpit}
       MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
+      MAIL_STARTTLS: ${MAIL_STARTTLS:-false}
       MAIL_FROM: ${MAIL_FROM:-no-reply@examguard.local}
+      MAIL_SMTP_CONNECTION_TIMEOUT_MS: ${MAIL_SMTP_CONNECTION_TIMEOUT_MS:-5000}
+      MAIL_SMTP_READ_TIMEOUT_MS: ${MAIL_SMTP_READ_TIMEOUT_MS:-10000}
+      MAIL_SMTP_WRITE_TIMEOUT_MS: ${MAIL_SMTP_WRITE_TIMEOUT_MS:-10000}
+      # Development-only fallback. Production reads a restricted Docker secret instead.
+      OUTBOX_MASTER_KEY: ${OUTBOX_MASTER_KEY:-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+      OUTBOX_KEY_ID: ${OUTBOX_KEY_ID:-local-v1}
+      OUTBOX_RETIRED_KEYS: ${OUTBOX_RETIRED_KEYS:-}
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
       SERVER_PORT: 8080
     ports:
       - "${BACKEND_HOST_PORT:-8080}:8080"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/api/health >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/api/ready >/dev/null || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 10

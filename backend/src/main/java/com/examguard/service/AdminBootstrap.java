@@ -16,9 +16,9 @@ import java.util.Map;
 
 /**
  * Creates the first administrator on an empty production database, where demo seeding is off and
- * nobody could otherwise sign in to create accounts. It runs only while no ADMIN exists, so the
- * bootstrap credentials stop mattering once that account is used; rotate its password in the UI
- * and clear the variables afterwards.
+ * nobody could otherwise sign in to create accounts. It runs only while no ADMIN exists. There is
+ * no password-change UI yet, so use a strong unique bootstrap password, keep it in a password
+ * manager and clear the variables after the account is created.
  */
 @Component
 public class AdminBootstrap implements CommandLineRunner {

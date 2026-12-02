@@ -107,6 +107,15 @@ export function ExamDetailPage() {
           (permission) => permission.userId === session.user.id && permission.level === 'OWNER',
         ),
       ));
+  const canReview = Boolean(exam) && (
+    isAdmin ||
+    session?.user.role === 'REVIEWER' ||
+    (session?.user.role === 'LECTURER' && exam!.permissions.some(
+      (permission) =>
+        permission.userId === session.user.id &&
+        (permission.level === 'OWNER' || permission.level === 'REVIEWER'),
+    ))
+  );
   const canRun = Boolean(exam) && isOwner && exam!.submittedCount > 0 && !inFlight;
 
   const startRun = () => {
@@ -220,7 +229,7 @@ export function ExamDetailPage() {
                   variant="outlined"
                   label={`Your access: ${humanize(
                     exam.permissions.find((permission) => permission.userId === session?.user.id)?.level ??
-                      (isAdmin ? 'ADMIN' : 'VIEW'),
+                      (isAdmin ? 'ADMIN' : 'VIEWER'),
                   )}`}
                 />
               </Stack>
@@ -238,8 +247,10 @@ export function ExamDetailPage() {
 
             {tab === 'overview' ? <ExamOverviewTab exam={exam} latestRun={latestRun} /> : null}
             {tab === 'questions' ? <QuestionsTab exam={exam} canManage={isOwner} /> : null}
-            {tab === 'grading' ? <GradingTab exam={exam} canReview={isOwner || isAdmin} /> : null}
-            {tab === 'attempts' ? <AttemptsTab examId={exam.id} /> : null}
+            {tab === 'grading' ? (
+              <GradingTab exam={exam} canReview={canReview} canManageGrades={isOwner} />
+            ) : null}
+            {tab === 'attempts' ? <AttemptsTab examId={exam.id} canManage={isOwner} /> : null}
             {tab === 'findings' ? (
               <FindingsTab
                 examId={exam.id}

@@ -61,14 +61,15 @@ public class IntegrityService {
     public IntegritySignalResponse recordSignal(Authentication auth, Long attemptId,
                                                 IntegritySignalRequest request) {
         // Lock before any plain read: under REPEATABLE READ the snapshot must be taken after the
-        // row lock, otherwise a concurrent FOCUS_RETURN would not see the just-committed FOCUS_LOSS
-        // and its INSERT would collide with the unique (attempt_id, episode_key) key.
+        // row lock, otherwise a concurrent identical signal could pass the deduplication lookup
+        // and collide with the unique (attempt_id, episode_key, signal_type) key.
         Attempt attempt = attemptRepository.findByIdForUpdate(attemptId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Attempt not found"));
         accessService.requireAttemptOwner(auth, attempt);
 
         String episodeKey = request.episodeKey().trim();
-        if (integrityEventRepository.existsByAttemptIdAndEpisodeKey(attemptId, episodeKey)) {
+        if (integrityEventRepository.existsByAttemptIdAndEpisodeKeyAndSignal(
+                attemptId, episodeKey, request.signal())) {
             return response(attempt);
         }
 

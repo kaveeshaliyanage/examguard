@@ -15,7 +15,7 @@ public final class StudentDtos {
 
     public record RegisterRequest(
             @Email @NotBlank @Size(max = 255) String email,
-            @NotBlank @Size(min = 8, max = 100) String password,
+            @NotBlank @Size(min = 12, max = 100) String password,
             @NotBlank @Size(max = 255) String displayName) {
     }
 

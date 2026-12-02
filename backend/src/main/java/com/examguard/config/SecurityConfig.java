@@ -51,7 +51,10 @@ public class SecurityConfig {
                                 "/api/student/auth/login").permitAll()
                         .requestMatchers(
                                 "/api/health",
+                                "/api/ready",
                                 "/api/auth/login",
+                                "/api/auth/forgot-password",
+                                "/api/auth/reset-password",
                                 "/api/public/**",
                                 "/actuator/health",
                                 "/actuator/info",

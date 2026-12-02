@@ -30,6 +30,7 @@ import { QUESTION_TYPE_LABELS } from './QuestionFields';
 interface GradingTabProps {
   exam: ExamDetail;
   canReview: boolean;
+  canManageGrades: boolean;
 }
 
 interface AttemptGroup {
@@ -105,7 +106,7 @@ function CodeTests({ row }: { row: GradingRow }) {
   );
 }
 
-function GradeCard({ row, examId }: { row: GradingRow; examId: number }) {
+function GradeCard({ row, examId, canReview }: { row: GradingRow; examId: number; canReview: boolean }) {
   const { showToast } = useToast();
   const grade = useGradeAnswer(examId);
   const [score, setScore] = useState(row.awardedPoints === null ? '' : String(row.awardedPoints));
@@ -188,6 +189,7 @@ function GradeCard({ row, examId }: { row: GradingRow; examId: number }) {
             size="small"
             value={score}
             onChange={(event) => setScore(event.target.value)}
+            disabled={!canReview}
             inputProps={{ min: 0, max: row.points, step: 0.25, 'aria-label': `Score for question ${row.questionId}` }}
             sx={{ width: { xs: '100%', sm: 120 } }}
           />
@@ -196,9 +198,10 @@ function GradeCard({ row, examId }: { row: GradingRow; examId: number }) {
             size="small"
             value={comment}
             onChange={(event) => setComment(event.target.value)}
+            disabled={!canReview}
             fullWidth
           />
-          <Button variant="contained" onClick={save} disabled={grade.isPending} sx={{ flexShrink: 0 }}>
+          <Button variant="contained" onClick={save} disabled={!canReview || grade.isPending} sx={{ flexShrink: 0 }}>
             {grade.isPending ? 'Saving…' : 'Save score'}
           </Button>
         </Stack>
@@ -207,7 +210,7 @@ function GradeCard({ row, examId }: { row: GradingRow; examId: number }) {
   );
 }
 
-export function GradingTab({ exam, canReview }: GradingTabProps) {
+export function GradingTab({ exam, canReview, canManageGrades }: GradingTabProps) {
   const { showToast } = useToast();
   const queue = useGradingQueue(exam.id);
   const release = useReleaseGrades(exam.id);
@@ -291,12 +294,14 @@ export function GradingTab({ exam, canReview }: GradingTabProps) {
           <Typography variant="h6" component="h5">Grading queue</Typography>
           <Typography variant="body2" color="text.secondary">
             {pendingTotal === 0
-              ? 'Every answer has a score. You can release results when you are ready.'
+              ? canManageGrades
+                ? 'Every answer has a score. You can release results when you are ready.'
+                : 'Every answer has a score.'
               : `${pendingTotal} answer${pendingTotal === 1 ? '' : 's'} still need a score.`}
           </Typography>
         </Box>
         <Chip label={`${manualRows.length} of ${queue.data?.length ?? 0} ungraded`} />
-        {canReview && hasCode ? (
+        {canManageGrades && hasCode ? (
           <Button
             variant="outlined"
             startIcon={<ReplayIcon />}
@@ -320,7 +325,7 @@ export function GradingTab({ exam, canReview }: GradingTabProps) {
             {judge.isPending ? 'Judging…' : 'Re-run code judging'}
           </Button>
         ) : null}
-        {canReview ? (
+        {canManageGrades ? (
           <Button
             variant="contained"
             disabled={release.isPending || pendingTotal > 0}
@@ -397,7 +402,7 @@ export function GradingTab({ exam, canReview }: GradingTabProps) {
                 {active.candidateCode} · {active.total - active.pending} of {active.total} marked
               </Typography>
               {active.rows.map((row) => (
-                <GradeCard key={`${row.attemptId}-${row.questionId}`} row={row} examId={exam.id} />
+                <GradeCard key={`${row.attemptId}-${row.questionId}`} row={row} examId={exam.id} canReview={canReview} />
               ))}
             </>
           ) : null}

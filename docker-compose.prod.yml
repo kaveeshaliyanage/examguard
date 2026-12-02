@@ -33,8 +33,7 @@ services:
       MODEL_DIR: /app/models
       MIN_PAIR_PRIORITY: ${MIN_PAIR_PRIORITY:-20}
       MIN_INCIDENT_PRIORITY: ${MIN_INCIDENT_PRIORITY:-10}
-      # Optional here (the service is not published); set it on both sides for defence in depth.
-      ANALYSIS_TOKEN: ${ANALYSIS_TOKEN:-}
+      ANALYSIS_TOKEN: ${ANALYSIS_TOKEN:?set ANALYSIS_TOKEN in .env}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
       interval: 15s
@@ -87,10 +86,12 @@ services:
       JWT_STAFF_TTL_MINUTES: ${JWT_STAFF_TTL_MINUTES:-480}
       JWT_ATTEMPT_TTL_MINUTES: ${JWT_ATTEMPT_TTL_MINUTES:-360}
       ANALYSIS_BASE_URL: http://ai:8000
-      ANALYSIS_TOKEN: ${ANALYSIS_TOKEN:-}
+      ANALYSIS_TOKEN: ${ANALYSIS_TOKEN:?set ANALYSIS_TOKEN in .env}
       CODE_RUNNER_BASE_URL: http://runner:8000
       RUNNER_TOKEN: ${RUNNER_TOKEN:?set RUNNER_TOKEN in .env}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?set CORS_ALLOWED_ORIGINS in .env}
+      PASSWORD_RESET_URL: ${PASSWORD_RESET_URL:?set PASSWORD_RESET_URL in .env}
+      PHOTO_RETENTION_DAYS: ${PHOTO_RETENTION_DAYS:-90}
       # First administrator on an empty database; ignored once any ADMIN exists.
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
@@ -104,10 +105,19 @@ services:
       MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
       MAIL_STARTTLS: ${MAIL_STARTTLS:-false}
       MAIL_FROM: ${MAIL_FROM:-no-reply@examguard.local}
+      MAIL_SMTP_CONNECTION_TIMEOUT_MS: ${MAIL_SMTP_CONNECTION_TIMEOUT_MS:-5000}
+      MAIL_SMTP_READ_TIMEOUT_MS: ${MAIL_SMTP_READ_TIMEOUT_MS:-10000}
+      MAIL_SMTP_WRITE_TIMEOUT_MS: ${MAIL_SMTP_WRITE_TIMEOUT_MS:-10000}
+      OUTBOX_MASTER_KEY_FILE: /run/secrets/outbox_master_key
+      OUTBOX_KEY_ID: ${OUTBOX_KEY_ID:-v1}
+      # Set only while rotating keys; remove once the outbox has drained.
+      OUTBOX_RETIRED_KEYS: ${OUTBOX_RETIRED_KEYS:-}
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
       SERVER_PORT: 8080
+    secrets:
+      - outbox_master_key
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/api/health >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/api/ready >/dev/null || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 10
@@ -130,6 +140,10 @@ services:
 
 volumes:
   examguard_mysql:
+
+secrets:
+  outbox_master_key:
+    file: ${OUTBOX_MASTER_KEY_FILE:?set OUTBOX_MASTER_KEY_FILE to a restricted Base64 key file}
 
 networks:
   runner_net:

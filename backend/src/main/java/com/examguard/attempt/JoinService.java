@@ -5,10 +5,12 @@ import com.examguard.attempt.AttemptDtos.AttemptQuestionView;
 import com.examguard.attempt.AttemptDtos.ExamForAttempt;
 import com.examguard.attempt.AttemptDtos.JoinRequest;
 import com.examguard.attempt.AttemptDtos.JoinResponse;
+import com.examguard.config.InvalidAuthSessionException;
 import com.examguard.config.JwtService;
 import com.examguard.domain.AnswerRevision;
 import com.examguard.domain.Attempt;
 import com.examguard.domain.AttemptStatus;
+import com.examguard.domain.AuthThrottleAction;
 import com.examguard.domain.Candidate;
 import com.examguard.domain.Exam;
 import com.examguard.domain.ExamStatus;
@@ -21,8 +23,11 @@ import com.examguard.repo.CandidateRepository;
 import com.examguard.repo.ExamEnrollmentRepository;
 import com.examguard.repo.ExamRepository;
 import com.examguard.repo.QuestionRepository;
+import com.examguard.security.AuthThrottleService;
+import com.examguard.service.AccessService;
 import com.examguard.service.AuditService;
-import io.jsonwebtoken.Claims;
+import com.examguard.service.AuthSessionService;
+import io.jsonwebtoken.JwtException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -46,11 +51,12 @@ public class JoinService {
     private final AnswerRevisionRepository revisionRepository;
     private final ExamEnrollmentRepository enrollmentRepository;
     private final JwtService jwtService;
+    private final AuthSessionService authSessionService;
     private final AuditService auditService;
     private final QuestionJson questionJson;
     private final AnswerJson answerJson;
     private final PasswordEncoder passwordEncoder;
-    private final PinThrottle pinThrottle;
+    private final AuthThrottleService throttleService;
 
     public JoinService(
             ExamRepository examRepository,
@@ -60,11 +66,12 @@ public class JoinService {
             AnswerRevisionRepository revisionRepository,
             ExamEnrollmentRepository enrollmentRepository,
             JwtService jwtService,
+            AuthSessionService authSessionService,
             AuditService auditService,
             QuestionJson questionJson,
             AnswerJson answerJson,
             PasswordEncoder passwordEncoder,
-            PinThrottle pinThrottle) {
+            AuthThrottleService throttleService) {
         this.examRepository = examRepository;
         this.candidateRepository = candidateRepository;
         this.attemptRepository = attemptRepository;
@@ -72,16 +79,12 @@ public class JoinService {
         this.revisionRepository = revisionRepository;
         this.enrollmentRepository = enrollmentRepository;
         this.jwtService = jwtService;
+        this.authSessionService = authSessionService;
         this.auditService = auditService;
         this.questionJson = questionJson;
         this.answerJson = answerJson;
         this.passwordEncoder = passwordEncoder;
-        this.pinThrottle = pinThrottle;
-    }
-
-    @Transactional
-    public JoinResponse join(JoinRequest request) {
-        return join(request, null, "public");
+        this.throttleService = throttleService;
     }
 
     @Transactional
@@ -119,9 +122,6 @@ public class JoinService {
         if (attempt.getStatus() == AttemptStatus.SUBMITTED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This attempt has already been submitted");
         }
-        if (attempt.getStatus() == AttemptStatus.EXPIRED) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "This attempt has expired");
-        }
         if (attempt.getStatus() == AttemptStatus.TERMINATED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This attempt has been terminated");
         }
@@ -130,11 +130,12 @@ public class JoinService {
         }
         attempt.setLastSeenAt(Instant.now());
         attemptRepository.save(attempt);
-        String attemptToken = jwtService.issueAttemptToken(attempt);
+        String attemptToken = authSessionService.issueAttemptToken(attempt).token();
+        String collectorToken = authSessionService.issueCollectorToken(attempt).token();
         return new JoinResponse(
                 attempt.getId(),
                 attemptToken,
-                attemptToken,
+                collectorToken,
                 attempt.getStatus().name(),
                 attempt.getStartedAt(),
                 attempt.getActiveStartedAt(),
@@ -144,7 +145,7 @@ public class JoinService {
                 attempt.getSubmittedAt(),
                 Instant.now(),
                 attempt.isExtensionConnected(),
-                examForAttempt(exam),
+                examForAttempt(attempt),
                 latestAnswers(attempt));
     }
 
@@ -156,19 +157,18 @@ public class JoinService {
         if (!exam.isRequiresPin() && exam.getAccessPinHash() == null) {
             return;
         }
-        String key = exam.getCode().toLowerCase(Locale.ROOT) + "|" + client;
+        String key = "exam|" + exam.getId() + "|ip|" + client;
         if (exam.getAccessPinHash() == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "The exam PIN has not been issued yet. Contact your lecturer.");
         }
-        pinThrottle.check(key);
+        throttleService.acquire(AuthThrottleAction.PIN_JOIN, key);
         String candidate = supplied == null ? "" : supplied.trim();
         if (candidate.isEmpty() || !passwordEncoder.matches(candidate, exam.getAccessPinHash())) {
-            pinThrottle.recordFailure(key);
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "The exam PIN is incorrect or has been replaced by a newer PIN");
         }
-        pinThrottle.clear(key);
+        throttleService.clear(AuthThrottleAction.PIN_JOIN, key);
     }
 
     /**
@@ -188,16 +188,17 @@ public class JoinService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "A resume token is required to continue this attempt");
         }
-        Claims claims;
+        AuthSessionService.ValidatedSession session;
         try {
-            claims = jwtService.parse(resumeToken.trim());
-        } catch (RuntimeException ex) {
+            session = authSessionService.validate(jwtService.parse(resumeToken.trim()));
+        } catch (JwtException | IllegalArgumentException | InvalidAuthSessionException ex) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The resume token is not valid");
         }
-        Object examId = claims.get("examId");
-        boolean matches = String.valueOf(attempt.getId()).equals(claims.getSubject())
-                && examId instanceof Number number
-                && number.longValue() == attempt.getExam().getId();
+        boolean matches = AccessService.SCOPE_ATTEMPT.equals(session.scope())
+                && session.attemptId() != null
+                && session.attemptId().equals(attempt.getId())
+                && session.examId() != null
+                && session.examId().equals(attempt.getExam().getId());
         if (!matches) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "The resume token does not match this attempt");
@@ -263,6 +264,7 @@ public class JoinService {
         attempt.setStartedAt(now);
         attempt.setLastSeenAt(now);
         attempt.setMaxStrikes(exam.getMaxStrikes());
+        attempt.setDurationMinutes(exam.getDurationMinutes());
         if (!exam.isRequiresPreflight()) {
             attempt.setActiveStartedAt(now);
             attempt.setPreflightCompletedAt(now);
@@ -270,7 +272,8 @@ public class JoinService {
         return attemptRepository.save(attempt);
     }
 
-    ExamForAttempt examForAttempt(Exam exam) {
+    ExamForAttempt examForAttempt(Attempt attempt) {
+        Exam exam = attempt.getExam();
         List<AttemptQuestionView> questions = questionRepository
                 .findByExamIdOrderByOrderIndexAsc(exam.getId()).stream()
                 .map(question -> new AttemptQuestionView(
@@ -283,7 +286,7 @@ public class JoinService {
                         questionJson.content(question)))
                 .toList();
         return new ExamForAttempt(exam.getId(), exam.getCode(), exam.getTitle(),
-                exam.getDurationMinutes(), exam.getInstructions(), exam.getMaxStrikes(), questions);
+                AttemptClock.durationMinutes(attempt), exam.getInstructions(), exam.getMaxStrikes(), questions);
     }
 
     List<AnswerView> latestAnswers(Attempt attempt) {

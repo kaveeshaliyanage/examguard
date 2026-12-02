@@ -2,17 +2,23 @@ package com.examguard.exam;
 
 import com.examguard.domain.Exam;
 import com.examguard.domain.ExamEnrollment;
+import com.examguard.domain.OutboxEvent;
 import com.examguard.exam.ExamDtos.ExamPinView;
+import com.examguard.exam.ExamDtos.PinDeliverySummary;
+import com.examguard.exam.ExamDtos.PinDeliveryView;
+import com.examguard.outbox.OutboxService;
+import com.examguard.outbox.OutboxStatus;
 import com.examguard.repo.ExamEnrollmentRepository;
 import com.examguard.repo.ExamRepository;
 import com.examguard.service.AccessService;
 import com.examguard.service.AuditService;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -23,8 +29,6 @@ import org.springframework.web.server.ResponseStatusException;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -32,18 +36,18 @@ import java.util.Map;
 public class ExamPinService {
 
     private static final Logger log = LoggerFactory.getLogger(ExamPinService.class);
-    private static final DateTimeFormatter WINDOW_FORMAT =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'").withZone(java.time.ZoneOffset.UTC);
+    private static final String AGGREGATE_TYPE = PinEmailHandler.AGGREGATE_TYPE;
 
     private final ExamRepository examRepository;
     private final ExamEnrollmentRepository enrollmentRepository;
     private final PasswordEncoder passwordEncoder;
     private final AccessService accessService;
     private final AuditService auditService;
+    private final OutboxService outboxService;
+    private final ObjectMapper objectMapper;
     private final ObjectProvider<JavaMailSender> mailSender;
     private final SecureRandom random = new SecureRandom();
     private final boolean mailEnabled;
-    private final String mailFrom;
 
     public ExamPinService(
             ExamRepository examRepository,
@@ -51,28 +55,25 @@ public class ExamPinService {
             PasswordEncoder passwordEncoder,
             AccessService accessService,
             AuditService auditService,
+            OutboxService outboxService,
+            ObjectMapper objectMapper,
             ObjectProvider<JavaMailSender> mailSender,
-            @Value("${app.mail.enabled:false}") boolean mailEnabled,
-            @Value("${app.mail.from:no-reply@examguard.local}") String mailFrom) {
+            @Value("${app.mail.enabled:false}") boolean mailEnabled) {
         this.examRepository = examRepository;
         this.enrollmentRepository = enrollmentRepository;
         this.passwordEncoder = passwordEncoder;
         this.accessService = accessService;
         this.auditService = auditService;
+        this.outboxService = outboxService;
+        this.objectMapper = objectMapper;
         this.mailSender = mailSender;
         this.mailEnabled = mailEnabled;
-        this.mailFrom = mailFrom;
     }
 
-    /**
-     * Rotates the exam's PIN and emails it to every enrolled student. The plaintext PIN is
-     * returned exactly once so a lecturer without mail delivery can read it out; only the hash
-     * is persisted and it is never written to logs or audit detail.
-     */
     @Transactional
     public ExamPinView issue(Authentication auth, Long examId) {
         accessService.requireExamOwner(auth, examId);
-        Exam exam = examRepository.findById(examId)
+        Exam exam = examRepository.findByIdForUpdate(examId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Exam not found"));
 
         String pin = String.format("%06d", random.nextInt(1_000_000));
@@ -82,61 +83,77 @@ public class ExamPinService {
         exam.setAccessPinIssuedAt(now);
         exam.setAccessPinSentAt(null);
 
+        outboxService.supersedePending(AGGREGATE_TYPE, examId, PinEmailHandler.EVENT_TYPE);
         List<String> recipients = enrollmentRepository.findByExamIdOrderByEmailAsc(examId).stream()
                 .map(ExamEnrollment::getEmail)
                 .toList();
-        List<String> failed = new ArrayList<>();
-        int emailed = 0;
-        if (mailEnabled && !recipients.isEmpty()) {
-            JavaMailSender sender = mailSender.getIfAvailable();
-            if (sender == null) {
-                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                        "Mail is enabled but no mail sender is configured");
-            }
+        boolean mailConfigured = mailEnabled && mailSender.getIfAvailable() != null;
+        int queued = 0;
+        if (mailConfigured) {
             for (String recipient : recipients) {
+                PinEmailPayload payload = new PinEmailPayload(examId, now, exam.getCode(), exam.getTitle(),
+                        exam.getOpensAt(), exam.getClosesAt(), recipient, pin);
+                String encryptedSource;
                 try {
-                    sender.send(message(exam, pin, recipient));
-                    emailed++;
-                } catch (RuntimeException ex) {
-                    failed.add(recipient);
-                    log.warn("Could not email the exam PIN for {} to {}: {}",
-                            exam.getCode(), recipient, ex.getMessage());
+                    encryptedSource = objectMapper.writeValueAsString(payload);
+                } catch (JsonProcessingException ex) {
+                    throw new IllegalStateException("Could not serialize the PIN email payload", ex);
                 }
-            }
-            if (emailed > 0) {
-                exam.setAccessPinSentAt(now);
+                outboxService.enqueue(AGGREGATE_TYPE, examId, PinEmailHandler.EVENT_TYPE,
+                        examId + ":" + now + ":" + recipient, recipient, encryptedSource);
+                queued++;
             }
         }
         examRepository.save(exam);
 
         auditService.record(accessService.currentUser(auth), examId, "EXAM_PIN_ISSUED", "EXAM", examId,
-                Map.of("recipients", recipients.size(), "emailed", emailed, "failed", failed.size()));
+                Map.of("recipients", recipients.size(), "queued", queued));
 
-        boolean mailConfigured = mailEnabled && mailSender.getIfAvailable() != null;
-        log.info("Issued an exam PIN for {} to {} enrolled student(s) ({} emailed)",
-                exam.getCode(), recipients.size(), emailed);
-        return new ExamPinView(pin, recipients.size(), emailed, failed, now,
-                exam.getAccessPinSentAt(), exam.isRequiresPin(), mailConfigured);
+        log.info("Issued an exam PIN for {} to {} enrolled student(s) ({} queued)",
+                exam.getCode(), recipients.size(), queued);
+        return new ExamPinView(pin, recipients.size(), 0, List.of(), now, null, true, mailConfigured, queued);
     }
 
-    private SimpleMailMessage message(Exam exam, String pin, String recipient) {
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom(mailFrom);
-        message.setTo(recipient);
-        message.setSubject("Your ExamGuard PIN for " + exam.getCode());
-        StringBuilder body = new StringBuilder()
-                .append("Your lecturer issued an access PIN for \"").append(exam.getTitle())
-                .append("\" (").append(exam.getCode()).append(").\n\n")
-                .append("PIN: ").append(pin).append("\n\n")
-                .append("Sign in to ExamGuard with your student email and password, then enter this PIN ")
-                .append("when you join the exam. The PIN replaces any earlier one and must not be shared.\n");
-        if (exam.getOpensAt() != null) {
-            body.append("\nOpens: ").append(WINDOW_FORMAT.format(exam.getOpensAt()));
+    @Transactional(readOnly = true)
+    public PinDeliverySummary deliveries(Authentication auth, Long examId) {
+        accessService.requireExamOwner(auth, examId);
+        List<OutboxEvent> events = outboxService.deliveries(AGGREGATE_TYPE, examId, PinEmailHandler.EVENT_TYPE);
+        List<PinDeliveryView> deliveries = events.stream().map(this::view).toList();
+        return new PinDeliverySummary(
+                count(events, OutboxStatus.PENDING),
+                count(events, OutboxStatus.SENT),
+                count(events, OutboxStatus.FAILED),
+                count(events, OutboxStatus.DEAD_LETTER),
+                deliveries);
+    }
+
+    @Transactional
+    public PinDeliverySummary retry(Authentication auth, Long examId, Long eventId) {
+        accessService.requireExamOwner(auth, examId);
+        Exam exam = examRepository.findByIdForUpdate(examId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Exam not found"));
+        OutboxEvent event = outboxService.deliveries(AGGREGATE_TYPE, examId, PinEmailHandler.EVENT_TYPE).stream()
+                .filter(item -> item.getId().equals(eventId))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Delivery not found"));
+        if (exam.getAccessPinIssuedAt() == null
+                || event.getCreatedAt().isBefore(exam.getAccessPinIssuedAt())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This delivery belongs to a superseded PIN; issue a new PIN instead");
         }
-        if (exam.getClosesAt() != null) {
-            body.append("\nCloses: ").append(WINDOW_FORMAT.format(exam.getClosesAt()));
-        }
-        message.setText(body.toString());
-        return message;
+        outboxService.retry(event.getId());
+        auditService.record(accessService.currentUser(auth), examId, "EXAM_PIN_DELIVERY_RETRY", "OUTBOX_EVENT",
+                eventId, Map.of("recipient", event.getRecipient()));
+        return deliveries(auth, examId);
+    }
+
+    private PinDeliveryView view(OutboxEvent event) {
+        return new PinDeliveryView(event.getId(), event.getRecipient(), event.getStatus(), event.getAttemptCount(),
+                event.getNextAttemptAt(), event.getLastAttemptAt(), event.getCompletedAt(), event.getErrorCode(),
+                event.getCreatedAt());
+    }
+
+    private int count(List<OutboxEvent> events, OutboxStatus status) {
+        return (int) events.stream().filter(event -> event.getStatus() == status).count();
     }
 }

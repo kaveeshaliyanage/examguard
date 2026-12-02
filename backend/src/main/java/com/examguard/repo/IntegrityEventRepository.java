@@ -12,7 +12,7 @@ public interface IntegrityEventRepository extends JpaRepository<IntegrityEvent, 
 
     List<IntegrityEvent> findByAttemptIdOrderByOccurredAtAsc(Long attemptId);
 
-    boolean existsByAttemptIdAndEpisodeKey(Long attemptId, String episodeKey);
+    boolean existsByAttemptIdAndEpisodeKeyAndSignal(Long attemptId, String episodeKey, IntegritySignal signal);
 
     long countByAttemptId(Long attemptId);
 

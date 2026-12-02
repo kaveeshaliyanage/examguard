@@ -1,6 +1,7 @@
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Link from '@mui/material/Link';
 import Chip from '@mui/material/Chip';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
@@ -105,6 +106,11 @@ function StudentSignInCard() {
           <Button type="submit" variant="contained" size="large" disabled={busy}>
             {busy ? 'Please wait…' : tab === 0 ? 'Sign in' : 'Create account'}
           </Button>
+          {tab === 0 ? (
+            <Link component={RouterLink} to="/forgot-password" variant="body2" sx={{ alignSelf: 'center' }}>
+              Forgot password?
+            </Link>
+          ) : null}
         </Stack>
         <Button component={RouterLink} to="/join" variant="text" startIcon={<LoginIcon />}>
           Join an exam with a code without signing in

@@ -38,6 +38,7 @@ import com.examguard.repo.QuestionRepository;
 import com.examguard.repo.ResourceRuleRepository;
 import com.examguard.repo.UserRepository;
 import com.examguard.service.AccessService;
+import com.examguard.privacy.IdentityPhotoService;
 import com.examguard.service.AuditService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -54,6 +55,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
@@ -75,6 +78,7 @@ public class ExamService {
     private final AccessService accessService;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
+    private final IdentityPhotoService identityPhotos;
 
     public ExamService(
             ExamRepository examRepository,
@@ -91,7 +95,8 @@ public class ExamService {
             QuestionService questionService,
             AccessService accessService,
             AuditService auditService,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            IdentityPhotoService identityPhotos) {
         this.examRepository = examRepository;
         this.questionRepository = questionRepository;
         this.ruleRepository = ruleRepository;
@@ -107,6 +112,7 @@ public class ExamService {
         this.accessService = accessService;
         this.auditService = auditService;
         this.objectMapper = objectMapper;
+        this.identityPhotos = identityPhotos;
     }
 
     @Transactional(readOnly = true)
@@ -325,12 +331,14 @@ public class ExamService {
     @Transactional(readOnly = true)
     public List<AttemptSummary> attempts(Authentication auth, Long examId) {
         accessService.requireExamView(auth, examId);
-        return attemptRepository.findByExamIdOrderByStartedAtAsc(examId).stream()
-                .map(this::toAttemptSummary)
+        List<Attempt> attempts = attemptRepository.findByExamIdOrderByStartedAtAsc(examId);
+        Set<Long> withPhoto = identityPhotos.storedFor(attempts.stream().map(Attempt::getId).toList());
+        return attempts.stream()
+                .map(attempt -> toAttemptSummary(attempt, withPhoto.contains(attempt.getId())))
                 .toList();
     }
 
-    private AttemptSummary toAttemptSummary(Attempt attempt) {
+    private AttemptSummary toAttemptSummary(Attempt attempt, boolean hasPhoto) {
         List<ActivityEvent> events = eventRepository.findByAttemptIdOrderByOccurredAtAsc(attempt.getId());
         Instant monitoringEnd = attempt.getSubmittedAt() != null
                 ? attempt.getSubmittedAt()
@@ -349,7 +357,7 @@ public class ExamService {
                 attempt.getLastSeenAt(),
                 attempt.getPreflightCompletedAt(),
                 attempt.isAutoSubmitted(),
-                attempt.getProfilePhoto() != null,
+                hasPhoto,
                 revisionRepository.countAnsweredQuestions(attempt.getId()),
                 events.size(),
                 coverage.percent(),
@@ -363,10 +371,12 @@ public class ExamService {
         Attempt attempt = attemptRepository.findById(attemptId)
                 .filter(found -> found.getExam().getId().equals(examId))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Attempt not found"));
+        Optional<IdentityPhotoService.StoredPhoto> photo = identityPhotos.read(attempt.getId(), Instant.now());
         return new AttemptPreflightView(
                 attempt.getPreflightCompletedAt(),
                 attempt.getPhotoTakenAt(),
-                attempt.getProfilePhoto(),
+                photo.map(IdentityPhotoService.StoredPhoto::dataUrl).orElse(null),
+                photo.map(IdentityPhotoService.StoredPhoto::expiresAt).orElse(null),
                 preflightChecks(attempt.getPreflightJson()));
     }
 

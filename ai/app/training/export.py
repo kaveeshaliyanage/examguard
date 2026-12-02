@@ -15,8 +15,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ..features.activity import compute_incident
-from ..features.fusion import INCIDENT_FEATURE_ORDER, PAIR_FEATURE_ORDER, pair_weights
+from ..features.fusion import (
+    INCIDENT_CAP_LOW_COVERAGE,
+    INCIDENT_CAP_UNCLASSIFIED_ONLY,
+    INCIDENT_FEATURE_ORDER,
+    PAIR_CAP_INCOMPLETE,
+    PAIR_FEATURE_ORDER,
+    pair_weights,
+)
 from ..features.pair_rows import build_pair_rows
+from ..research.provenance import build_manifest, sha256_file, sha256_value, write_manifest
 from .cohorts import generate_incident_cohort, generate_pair_cohort
 
 GENERATOR_VERSION = "synthetic-train-1.0"
@@ -39,21 +47,30 @@ def _pair_rows(count: int, seed: int) -> list[dict]:
         request, labels = generate_pair_cohort(rng, index)
         row_set = build_pair_rows(request)
         cohort = f"pair-{index:04d}"
-        for row in row_set.rows:
-            label = labels.get((row.candidate_a, row.candidate_b), 0)
+        scored = {(row.candidate_a, row.candidate_b): row for row in row_set.rows}
+        for (candidate_a, candidate_b), label in sorted(labels.items()):
+            row = scored.get((candidate_a, candidate_b))
             rows.append(
                 {
+                    "unitId": f"pair:{cohort}:{candidate_a}:{candidate_b}",
                     "cohort": cohort,
                     "kind": "pair",
-                    "candidateA": row.candidate_a,
-                    "candidateB": row.candidate_b,
+                    "candidateA": candidate_a,
+                    "candidateB": candidate_b,
+                    "candidateGroupId": f"{cohort}:{candidate_a}:{candidate_b}",
+                    "questionType": "short-answer",
                     "label": label,
+                    "scorable": row is not None,
+                    "exclusionReason": None if row is not None else "NO_SUBSTANTIVE_ANSWER",
                     "features": {
-                        name: round(row.features.get(name, 0.0), 6)
+                        name: round(row.features.get(name, 0.0), 6) if row else 0.0
                         for name in PAIR_FEATURE_ORDER
                     },
-                    "semanticAvailable": row.semantic_available,
-                    "weights": pair_weights(row.semantic_available),
+                    "semanticAvailable": row.semantic_available if row else False,
+                    "coverageWarning": row.coverage_warning if row else True,
+                    "weights": pair_weights(row.semantic_available if row else False),
+                    "source": "examguard-simulator",
+                    "license": "cc0-1.0",
                 }
             )
     return rows
@@ -72,18 +89,24 @@ def _incident_rows(count: int, seed: int) -> list[dict]:
                 timing_window_seconds=request.config.timingWindowSeconds,
                 min_coverage_percent=request.config.minCoveragePercent,
             )
-            if features is None:
-                continue
+            scorable = features is not None or (candidate.extensionConnected and bool(candidate.events))
             rows.append(
                 {
+                    "unitId": f"incident:{cohort}:{candidate.candidateCode}",
                     "cohort": cohort,
                     "kind": "incident",
                     "candidate": candidate.candidateCode,
+                    "candidateGroupId": f"{cohort}:{candidate.candidateCode}",
+                    "questionType": "short-answer",
                     "label": labels.get(candidate.candidateCode, 0),
+                    "scorable": scorable,
+                    "exclusionReason": None if scorable else "EXTENSION_DISCONNECTED",
                     "features": {
-                        name: round(features.featureValues.get(name, 0.0), 6)
+                        name: round(features.featureValues.get(name, 0.0), 6) if features else 0.0
                         for name in INCIDENT_FEATURE_ORDER
                     },
+                    "source": "examguard-simulator",
+                    "license": "cc0-1.0",
                 }
             )
     return rows
@@ -104,10 +127,54 @@ def export_dataset(
     incident_path = out_dir / "incidents.jsonl"
     pair_hash = _write_jsonl(pair_path, pair_rows)
     incident_hash = _write_jsonl(incident_path, incident_rows)
+    dataset_version = sha256_value(
+        {
+            "generatorVersion": GENERATOR_VERSION,
+            "seed": seed,
+            "pair": pair_rows,
+            "incident": incident_rows,
+        }
+    )
+    research_manifest = build_manifest(
+        dataset_id="examguard-synthetic-fusion",
+        intended_use="SYNTHETIC_REGRESSION",
+        source="examguard-simulator",
+        license="cc0-1.0",
+        dataset_version=dataset_version,
+        rows=pair_rows + incident_rows,
+        feature_order=[f"pair.{name}" for name in PAIR_FEATURE_ORDER]
+        + [f"incident.{name}" for name in INCIDENT_FEATURE_ORDER],
+        config={
+            "generatorVersion": GENERATOR_VERSION,
+            "seed": seed,
+            "pairCohorts": pair_cohorts,
+            "incidentCohorts": incident_cohorts,
+            "minAnswerChars": 20,
+            "rareDfMax": 3,
+            "timingWindowSeconds": 120,
+            "minCoveragePercent": 60,
+        },
+        group_fields=["cohort", "candidateA", "candidateB", "candidate"],
+        semantic_backend="lexical+optional-sbert",
+        score_caps={
+            "pairIncomplete": PAIR_CAP_INCOMPLETE,
+            "incidentLowCoverage": INCIDENT_CAP_LOW_COVERAGE,
+            "incidentUnclassifiedOnly": INCIDENT_CAP_UNCLASSIFIED_ONLY,
+        },
+        warning=(
+            "Labels describe the synthetic simulator. Models fitted on them learn the simulator, "
+            "not real academic behaviour. Re-validate on consented pilot data before production."
+        ),
+    )
+    write_manifest(out_dir / "research-manifest.json", research_manifest)
 
     def summary(rows: list[dict], digest: str, cohorts: int) -> dict:
         positives = sum(row["label"] for row in rows)
         return {
+            "synthetic": True,
+            "datasetId": research_manifest.datasetId,
+            "datasetVersion": research_manifest.datasetVersion,
+            "intendedUse": research_manifest.intendedUse,
             "rows": len(rows),
             "positives": positives,
             "positiveRate": round(positives / len(rows), 4) if rows else 0.0,
@@ -120,6 +187,15 @@ def export_dataset(
         "generatorVersion": GENERATOR_VERSION,
         "seed": seed,
         "synthetic": True,
+        "datasetId": research_manifest.datasetId,
+        "datasetVersion": dataset_version,
+        "intendedUse": research_manifest.intendedUse,
+        "source": research_manifest.source,
+        "license": research_manifest.license,
+        "researchManifest": {
+            "file": "research-manifest.json",
+            "sha256": sha256_file(out_dir / "research-manifest.json"),
+        },
         "warning": (
             "Labels describe the synthetic simulator. Models fitted on them learn the simulator, "
             "not real academic behaviour. Re-validate on consented pilot data before production."

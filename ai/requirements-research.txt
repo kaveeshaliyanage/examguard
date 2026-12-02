@@ -1,0 +1,5 @@
+-r requirements.txt
+joblib==1.6.0
+mlflow==3.18.0
+kaggle==2.2.5
+six==1.17.0

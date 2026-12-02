@@ -49,7 +49,7 @@ public class IngestionService {
 
     @Transactional
     public EventBatchResponse ingest(Authentication auth, Long attemptId, EventBatchRequest batch) {
-        Attempt attempt = accessService.requireAttemptOwner(auth, attemptId);
+        Attempt attempt = accessService.requireAttemptCollector(auth, attemptId);
         Instant now = Instant.now();
         Instant windowStart = attempt.getStartedAt().minus(CLOCK_ALLOWANCE);
         Instant windowEnd = (attempt.getSubmittedAt() != null ? attempt.getSubmittedAt() : now)
@@ -76,7 +76,7 @@ public class IngestionService {
 
     @Transactional
     public CoverageView heartbeat(Authentication auth, Long attemptId, HeartbeatRequest request) {
-        Attempt attempt = accessService.requireAttemptOwner(auth, attemptId);
+        Attempt attempt = accessService.requireAttemptCollector(auth, attemptId);
         Instant now = Instant.now();
         Instant lastSeen = sanitizeLastSeen(attempt, request.lastSeenAt(), now);
         attempt.setLastSeenAt(latest(attempt.getLastSeenAt(), lastSeen));

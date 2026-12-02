@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from typing import Any
 
 from ..config import settings
 from .text import normalize
@@ -46,7 +47,7 @@ def _load_model():
     return _model
 
 
-def pairwise_similarity(texts: list[str]) -> tuple[list[list[float]] | None, str]:
+def encode_texts(texts: list[str]) -> tuple[Any | None, str]:
     n = len(texts)
     indexes = [i for i, text in enumerate(texts) if len(normalize(text)) >= 8]
     if len(indexes) < 2:
@@ -60,16 +61,27 @@ def pairwise_similarity(texts: list[str]) -> tuple[list[list[float]] | None, str
         import numpy as np
 
         corpus = [normalize(texts[i]) for i in indexes]
-        embeddings = model.encode(corpus, normalize_embeddings=True, batch_size=16)
-        matrix = np.asarray(embeddings) @ np.asarray(embeddings).T
-
-        result = [[0.0] * n for _ in range(n)]
-        for i in range(n):
-            result[i][i] = 1.0
-        for a, ia in enumerate(indexes):
-            for b, ib in enumerate(indexes):
-                result[ia][ib] = float(max(0.0, min(1.0, matrix[a][b])))
-        return result, "sbert"
+        encoded = model.encode(corpus, normalize_embeddings=True, batch_size=16)
+        embeddings = np.zeros((n, np.asarray(encoded).shape[1]), dtype=float)
+        embeddings[indexes] = np.asarray(encoded)
+        return embeddings, "sbert"
     except Exception as exc:  # pragma: no cover
         logger.warning("Semantic encoding failed, continuing without it: %s", exc)
         return None, "error"
+
+
+def pairwise_similarity(texts: list[str]) -> tuple[list[list[float]] | None, str]:
+    embeddings, state = encode_texts(texts)
+    if embeddings is None:
+        return None, state
+
+    import numpy as np
+
+    matrix = embeddings @ embeddings.T
+    result = [[0.0] * len(texts) for _ in texts]
+    for i in range(len(texts)):
+        result[i][i] = 1.0
+    for a in range(len(texts)):
+        for b in range(len(texts)):
+            result[a][b] = float(max(0.0, min(1.0, matrix[a][b])))
+    return result, "sbert"

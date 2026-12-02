@@ -1,6 +1,7 @@
 package com.examguard.web;
 
 import com.examguard.dto.CommonDtos.ErrorView;
+import com.examguard.security.ThrottleExceededException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
@@ -39,6 +40,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorView> unreadable(HttpMessageNotReadableException ex, HttpServletRequest request) {
         return build(HttpStatus.BAD_REQUEST, "Malformed JSON or invalid value", request);
+    }
+
+    @ExceptionHandler(ThrottleExceededException.class)
+    public ResponseEntity<ErrorView> throttled(ThrottleExceededException ex, HttpServletRequest request) {
+        ResponseEntity<ErrorView> built = build(HttpStatus.TOO_MANY_REQUESTS, ex.getReason(), request);
+        return ResponseEntity.status(built.getStatusCode())
+                .header("Retry-After", Long.toString(ex.getRetryAfterSeconds()))
+                .body(built.getBody());
     }
 
     @ExceptionHandler(ResponseStatusException.class)

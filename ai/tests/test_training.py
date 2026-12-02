@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 import joblib
+import pytest
 
 from app.evaluation.synthetic import build_pair_dataset
 from app.features.fusion import PAIR_FEATURE_ORDER, fuse_pair
@@ -12,6 +13,8 @@ from app.features.pair_rows import build_pair_rows
 from app.services.analyzer import analyze_pairs
 from app.training.corpora import export as export_external
 from app.training.corpora import load_pairs
+from app.research.provenance import ensure_kaggle_allowed
+from app.research.schema import ResearchManifest
 from app.training.export import export_dataset
 from app.training.train import _split_by_cohort, train_kind
 
@@ -64,6 +67,20 @@ def test_export_writes_rows_manifest_and_both_classes(tmp_path):
     assert {row["label"] for row in incident_rows} == {0, 1}
 
 
+def test_export_has_stable_dataset_version_and_governed_manifest(tmp_path):
+    first = export_dataset(tmp_path / "first", pair_cohorts=3, incident_cohorts=3, seed=11)
+    second = export_dataset(tmp_path / "second", pair_cohorts=3, incident_cohorts=3, seed=11)
+    assert first["datasetVersion"] == second["datasetVersion"]
+    manifest = ResearchManifest.model_validate_json(
+        (tmp_path / "first" / "research-manifest.json").read_text(encoding="utf-8")
+    )
+    assert manifest.intendedUse == "SYNTHETIC_REGRESSION"
+    assert manifest.rowCount == first["pair"]["rows"] + first["incident"]["rows"]
+    assert manifest.scorableCount + manifest.unscorableCount == manifest.rowCount
+    assert manifest.featureOrderHash
+    ensure_kaggle_allowed(manifest)
+
+
 def test_cohort_split_never_straddles_train_and_test(tmp_path):
     rows = []
     for cohort in range(10):
@@ -100,11 +117,27 @@ def test_training_produces_a_loadable_model(tmp_path):
     assert artifact.exists()
     assert (model_dir / "pair_fusion.meta.json").exists()
     assert metadata["splits"]["splitBy"] == "cohort"
+    assert metadata["splits"]["sha256"]
+    split = json.loads((model_dir / "pair_fusion.splits.json").read_text(encoding="utf-8"))
+    assert not set(split["trainRowIds"]) & set(split["testRowIds"])
     assert 0.0 <= metadata["threshold"] <= 1.0
 
     model = joblib.load(artifact)
     probability = model.predict_proba([[0.9, 0.0, 0.9, 0.5, 0.8, 0.0]])[0][1]
     assert 0.0 <= probability <= 1.0
+
+
+def test_external_rows_cannot_train_production_fusion(tmp_path):
+    with pytest.raises(SystemExit, match="benchmark-only"):
+        train_kind(
+            "pair",
+            [],
+            feature_order=PAIR_FEATURE_ORDER,
+            out_dir=tmp_path,
+            seed=5,
+            dataset={"synthetic": False},
+        )
+    assert not (tmp_path / "pair_fusion.joblib").exists()
 
 
 def test_external_adapter_rejects_unlicensed_rows(tmp_path):

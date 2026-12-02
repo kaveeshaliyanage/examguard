@@ -1,8 +1,8 @@
-"""Adapter scaffolding for externally labelled text-pair corpora.
+"""Benchmark-only adapter scaffolding for externally labelled text-pair corpora.
 
-The synthetic generator cannot support a validity claim. Real pair evidence has to come from a
-corpus with documented provenance and a licence that permits this use. This module only loads,
-validates and maps such a corpus into the same feature rows the simulator produces.
+The synthetic generator cannot support a validity claim. This module loads, validates, and maps
+licensed corpora into feature rows for external benchmarking. It is not a production fusion
+trainer: arbitrary pair corpora lack authentic exam cohorts, timing, and monitoring coverage.
 
 Expected input: JSONL, one pair per line.
 
@@ -133,7 +133,7 @@ def _cohort_request(pairs: list[ExternalPair], cohort: str, exam_id: int) -> tup
             )
             for index, text in enumerate(texts)
         ],
-        config=PairConfig(minAnswerChars=20, similarityThreshold=0.5, rareDfMax=3, timingWindowSeconds=0),
+        config=PairConfig(minAnswerChars=20, rareDfMax=3, timingWindowSeconds=0),
     )
     return request, labels
 
@@ -200,9 +200,8 @@ def export(pairs: list[ExternalPair], out_dir: Path) -> dict:
         "synthetic": False,
         "timingAvailable": False,
         "warning": (
-            "External corpora carry their own provenance and licence. Record both, keep the "
-            "official split, and never mix these rows with synthetic rows without tracking "
-            "which is which."
+            "Benchmark-only rows. Do not use the production fusion trainer: these corpora lack "
+            "authentic exam timing and may lack valid cohort-relative comparison groups."
         ),
         "pair": {
             "featureOrder": PAIR_FEATURE_ORDER,
@@ -224,7 +223,7 @@ def export(pairs: list[ExternalPair], out_dir: Path) -> dict:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Map a licensed pair corpus to feature rows")
+    parser = argparse.ArgumentParser(description="Map a licensed pair corpus to benchmark rows")
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--out", type=Path, default=Path("data-external"))
     args = parser.parse_args()

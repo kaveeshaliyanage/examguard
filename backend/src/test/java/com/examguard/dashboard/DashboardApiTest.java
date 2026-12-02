@@ -92,7 +92,7 @@ class DashboardApiTest extends ApiTestBase {
                 .andExpect(status().isForbidden());
 
         User student = staff(Role.STUDENT);
-        String token = "Bearer " + jwtService.issueStudentToken(student);
+        String token = "Bearer " + authSessionService.issueStudentToken(student).token();
         Exam exam = exam(lecturer, "STU-" + UUID.randomUUID(), ExamStatus.OPEN);
         Candidate candidate = candidate(exam, "C-9");
         Attempt attempt = attempt(exam, candidate, AttemptStatus.IN_PROGRESS);
@@ -112,7 +112,7 @@ class DashboardApiTest extends ApiTestBase {
     void studentDashboardListsEnrolledExamsWithNoAttemptYet() throws Exception {
         User lecturer = staff(Role.LECTURER);
         User student = staff(Role.STUDENT);
-        String token = "Bearer " + jwtService.issueStudentToken(student);
+        String token = "Bearer " + authSessionService.issueStudentToken(student).token();
 
         Exam upcoming = exam(lecturer, "UP-" + UUID.randomUUID(), ExamStatus.OPEN);
         upcoming.setOpensAt(Instant.now().plus(1, ChronoUnit.HOURS));

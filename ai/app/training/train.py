@@ -29,6 +29,8 @@ from sklearn.metrics import (
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+from ..research.provenance import sha256_value
+
 SPLIT_FRACTIONS = (0.7, 0.15, 0.15)
 REVIEW_BUDGET = 0.10
 
@@ -107,7 +109,27 @@ def train_kind(
     seed: int,
     dataset: dict,
 ) -> dict:
+    if dataset.get("synthetic") is not True:
+        raise SystemExit(
+            f"{kind}: external corpora are benchmark-only; use app.research.run_benchmark"
+        )
+    rows = [row for row in rows if row.get("scorable", True)]
+    if not rows:
+        raise SystemExit(f"{kind}: no scorable training rows")
     train, val, test = _split_by_cohort(rows, seed)
+    split_manifest = {
+        "seed": seed,
+        "splitBy": "cohort",
+        "datasetId": dataset.get("datasetId"),
+        "datasetVersion": dataset.get("datasetVersion"),
+        "trainRowIds": sorted(sha256_value(row) for row in train),
+        "validationRowIds": sorted(sha256_value(row) for row in val),
+        "testRowIds": sorted(sha256_value(row) for row in test),
+    }
+    split_manifest["sha256"] = sha256_value(split_manifest)
+    (out_dir / f"{kind}_fusion.splits.json").write_text(
+        json.dumps(split_manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
     x_train = np.array([_vector(row, feature_order) for row in train])
     y_train = np.array([row["label"] for row in train])
     x_val = np.array([_vector(row, feature_order) for row in val])
@@ -148,6 +170,7 @@ def train_kind(
             "validation": len(val),
             "test": len(test),
             "splitBy": "cohort",
+            "sha256": split_manifest["sha256"],
         },
         "threshold": threshold,
         "metrics": metrics,
@@ -238,6 +261,12 @@ def main() -> None:
     args = parser.parse_args()
 
     manifest = json.loads((args.data / "manifest.json").read_text(encoding="utf-8"))
+    if manifest.get("synthetic") is not True:
+        raise SystemExit(
+            "external corpora are benchmark-only; use app.research.run_benchmark"
+        )
+    if "pair" not in manifest or "incident" not in manifest:
+        raise SystemExit("production fusion training requires a synthetic pair+incident bundle")
     args.out.mkdir(parents=True, exist_ok=True)
 
     pair = train_kind(

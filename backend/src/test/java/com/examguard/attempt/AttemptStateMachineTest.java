@@ -28,10 +28,6 @@ class AttemptStateMachineTest {
         Attempt terminated = attempt(AttemptStatus.IN_PROGRESS);
         machine.transition(terminated, AttemptStatus.TERMINATED);
         assertThat(terminated.getStatus()).isEqualTo(AttemptStatus.TERMINATED);
-
-        Attempt expired = attempt(AttemptStatus.IN_PROGRESS);
-        machine.transition(expired, AttemptStatus.EXPIRED);
-        assertThat(expired.getStatus()).isEqualTo(AttemptStatus.EXPIRED);
     }
 
     @Test
@@ -46,10 +42,7 @@ class AttemptStateMachineTest {
     @Test
     void closedAttemptsCannotMoveAgain() {
         assertConflict(AttemptStatus.SUBMITTED, AttemptStatus.TERMINATED);
-        assertConflict(AttemptStatus.SUBMITTED, AttemptStatus.EXPIRED);
         assertConflict(AttemptStatus.TERMINATED, AttemptStatus.SUBMITTED);
-        assertConflict(AttemptStatus.EXPIRED, AttemptStatus.SUBMITTED);
-        assertConflict(AttemptStatus.TERMINATED, AttemptStatus.EXPIRED);
     }
 
     @Test

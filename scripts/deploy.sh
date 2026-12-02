@@ -19,6 +19,6 @@ docker compose -f docker-compose.prod.yml pull
 docker compose -f docker-compose.prod.yml up -d --remove-orphans --wait --wait-timeout 240
 
 HTTP_PORT="$(sed -n 's/^HTTP_PORT=//p' .env | tail -n1)"
-curl -fsS "http://127.0.0.1:${HTTP_PORT:-80}/api/health"
+curl -fsS "http://127.0.0.1:${HTTP_PORT:-80}/api/ready"
 echo
 echo "ExamGuard $VERSION is live."

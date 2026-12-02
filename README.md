@@ -31,34 +31,38 @@ model's job.
 
 | Part | Stack | Status |
 | --- | --- | --- |
-| `backend/` | Java 21, Spring Boot 3.4, Security, JPA, Flyway, MySQL/PostgreSQL | Complete: auth with student accounts, typed exams and authoring (including coding questions), exam PINs with email delivery, supervised pre-exam window with identity photo, server-clocked deadline with auto-submit, attempts and the 3-strike integrity policy, auto + manual grading with a release gate, sandboxed code judging, reports and PDF export, dashboards, analysis orchestration, findings, decisions, audit |
+| `backend/` | Java 21, Spring Boot 3.4, Security, JPA, Flyway, MySQL/PostgreSQL | Implemented: auth with student accounts, revocable sessions, password change/reset and admin user management, typed exams and authoring (including coding questions), exam PINs with encrypted durable email delivery, supervised pre-exam window with identity photo, server-clocked deadline with auto-submit, attempts and the 3-strike integrity policy, auto + manual grading with a release gate, sandboxed code judging, reports and PDF export, dashboards, analysis orchestration, findings, decisions, audit |
 | `ai/` | Python, FastAPI, scikit-learn | Complete: similarity, rare patterns, cross-question reuse, timing, coverage, domain rules, priority fusion, authorship stylometry (capped at 54), isolated payloads |
-| `frontend/` | React 18, TypeScript strict, Vite 5, MUI 5, TanStack Query/Table, recharts | Complete: staff and admin dashboards, exam authoring with preview, PIN card, grading queue, findings review, decisions, audit, student dashboard, pre-exam checks wizard (fullscreen, connection, device, mic/noise, camera/gaze, photo), typed question renderer, code editor, integrity dialog, reports |
+| `frontend/` | React 18, TypeScript strict, Vite 5, MUI 5, TanStack Query/Table, recharts | Complete: staff and admin dashboards, account settings, password reset, user management, exam authoring with preview, PIN delivery status and retry card, grading queue, findings review, decisions, audit, student dashboard, pre-exam checks wizard (fullscreen, connection, device, mic/noise, camera/gaze, photo), typed question renderer, code editor, integrity dialog, reports |
 | `runner/` | Python 3.12, FastAPI | Complete: sandboxed Python/JavaScript/Java execution (per-test output, time limit, output cap, no egress, non-root, read-only rootfs) |
 | `extension/` | Chrome MV3, TypeScript | Complete: domain-only observation, persistent queue, batching, backoff, reconnect flow |
 | `ai/app/training/` | scikit-learn, joblib | Complete: synthetic cohort generators, feature export, calibrated pair/incident/authorship training, model cards, external-corpus adapter |
 | `.github/workflows/` | GitHub Actions | Complete: test jobs (backend, PostgreSQL, AI, AI evaluation gates, runner, frontend bundle budget, extension), compose smoke with Playwright, GHCR image publishing on tags, optional VPS deploy |
 | `kaggle/` | Kaggle CLI | Complete: private dataset, offline training notebook, model storage |
 
-Tests: 113 backend, 61 AI, 90 frontend, 23 runner, 13 extension. The AI suite includes a 100-candidate
+Tests: suite counts change as coverage is added; use CI and the dated verification records in
+[`docs/HANDOFF.md`](docs/HANDOFF.md) for current evidence. The AI suite includes a 100-candidate
 timing benchmark and an export/training/inference consistency check.
 
 ## Quick start with Docker
 
 ```bash
-cp .env.example .env            # set JWT_SECRET to 32+ random characters
+cp .env.example .env            # set JWT_SECRET and ANALYSIS_TOKEN to random values
 docker compose up --build
 ```
 
 - App: http://localhost:5173
 - API: http://localhost:8080/api
-- Analysis service: http://localhost:8000/docs
+- Analysis service: internal Compose network only; authenticated by `ANALYSIS_TOKEN`
 - MySQL: `localhost:3307`
 - PIN emails (Mailpit inbox): http://localhost:8025
 
 ```bash
 curl http://localhost:8080/api/health
-# {"status":"UP","database":"UP","analysis":"UP"}
+# {"status":"UP"} — process liveness only
+curl -i http://localhost:8080/api/ready
+# 200 {"status":"UP","database":"UP","analysis":"UP","runner":"UP"}
+# 503 {"status":"DEGRADED",...} when a required dependency is unavailable
 ```
 
 Demo accounts created on first start:
@@ -93,12 +97,15 @@ Three demo exams are seeded (`SEED_DEMO_DATA=true`):
    camera/gaze and a photo; confirming it starts the exam clock. Answer, submit, then run analysis again. Leaving the tab is recorded; the
    third focus loss ends the attempt.
 8. PIN email: as the lecturer, open an exam → **Settings** → **Access PIN** → **Issue PIN**. In
-   compose the email lands in Mailpit at http://localhost:8025; the PIN is also shown once.
+   compose the encrypted job is delivered to the Mailpit inbox at http://localhost:8025; the card
+   shows queued, sent and failed status, and the PIN is also shown once.
 
 The extension is optional. Load `extension/dist` as an unpacked extension, connect it with the
 attempt's collector token shown on the student page, and only domains and event times are sent.
 Page content, URLs with paths and keystrokes are never collected, and there is no continuous video:
-the only image is the one-time identity photo taken in the pre-exam wizard.
+the only image is the one-time identity photo taken in the pre-exam wizard. That photo is stored
+encrypted, deleted automatically after `PHOTO_RETENTION_DAYS` (90 by default), and can be deleted
+earlier by the exam owner.
 
 ## Training the models
 
@@ -176,19 +183,22 @@ in [`frontend/.env.example`](frontend/.env.example).
 
 ## Deliberately out of scope
 
-Grading, question banks, scheduling, lock-down browsers, video proctoring, keystroke capture,
-social-media checks, automated sanctions, SSO/LTI, multi-tenancy and mobile apps. This is a triage
-and research platform for low-stakes demonstrations and consented pilots, not a replacement for
-institutional assessment systems.
+Question banks, lock-down browsers, continuous camera/screen proctoring, keystroke capture,
+social-media checks, automated sanctions, SSO/LTI, multi-tenancy and mobile apps are not implemented.
+Grading, scheduling, PIN email and the supervised preflight check-in are implemented. This is a
+review-triage platform for consented pilots, not yet certified for real graded examinations.
 
 ## Production hardening checklist
 
 The code is production-shaped, not certified for real graded examinations. Before any real use:
 
 - Complete an ethics/DPIA review, student disclosure and consent flow.
-- Replace the demo JWT secret, use HTTPS, rotate secrets, add rate limiting and account lockout.
+- Replace the demo JWT secret, use HTTPS and rotate secrets. Login, registration, PIN and reset
+  throttles, revocable sessions and password reset are built in; set `PASSWORD_RESET_URL` to your
+  public frontend.
 - Sign and distribute the extension through an organisation policy; pin its ID.
-- Add observability (structured logs, metrics, tracing), backups, retention and deletion jobs.
+- Add observability (structured logs, metrics, tracing) and backups. Identity-photo retention and
+  deletion exist; whole-exam data retention and deletion are still manual.
 - Validate the analysis on held-out cohorts and calibrate or remove any displayed numeric score.
   Synthetic-cohort metrics are not a substitute for a consented pilot.
 - Provide an appeal path and human oversight. The EU AI Act treats AI that detects prohibited

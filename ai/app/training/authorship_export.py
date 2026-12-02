@@ -24,14 +24,25 @@ GENERATOR_VERSION = "synthetic-authorship-1.0"
 MIN_ANSWER_CHARS = AuthorshipConfig().minAnswerChars
 
 
-def write_jsonl(path: Path, rows: list[dict]) -> str:
+def row_id(row: dict) -> str:
+    payload = json.dumps(row, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def jsonl_hash(rows: list[dict]) -> str:
     digest = hashlib.sha256()
+    for row in rows:
+        line = json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n"
+        digest.update(line.encode("utf-8"))
+    return digest.hexdigest()
+
+
+def write_jsonl(path: Path, rows: list[dict]) -> str:
+    digest = jsonl_hash(rows)
     with path.open("w", encoding="utf-8", newline="\n") as handle:
         for row in rows:
-            line = json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n"
-            digest.update(line.encode("utf-8"))
-            handle.write(line)
-    return digest.hexdigest()
+            handle.write(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n")
+    return digest
 
 
 def build_authorship_rows(count: int, seed: int) -> tuple[list[dict], dict[str, int]]:

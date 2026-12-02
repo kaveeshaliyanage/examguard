@@ -17,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class AccessService {
 
     public static final String SCOPE_ATTEMPT = "ATTEMPT";
+    public static final String SCOPE_COLLECTOR = "COLLECTOR";
     public static final String SCOPE_ACCOUNT = "ACCOUNT";
 
     private final UserRepository userRepository;
@@ -121,6 +122,21 @@ public class AccessService {
     public Attempt requireAttemptOwner(Authentication auth, Attempt attempt) {
         if (!ownsAttempt(auth, attempt)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This token does not own the attempt");
+        }
+        return attempt;
+    }
+
+    public Attempt requireAttemptCollector(Authentication auth, Long attemptId) {
+        Attempt attempt = attemptRepository.findById(attemptId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Attempt not found"));
+        return requireAttemptCollector(auth, attempt);
+    }
+
+    public Attempt requireAttemptCollector(Authentication auth, Attempt attempt) {
+        if (!"STUDENT".equals(role(auth))
+                || !SCOPE_COLLECTOR.equals(scope(auth))
+                || !String.valueOf(attempt.getId()).equals(auth.getName())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Collector token required");
         }
         return attempt;
     }

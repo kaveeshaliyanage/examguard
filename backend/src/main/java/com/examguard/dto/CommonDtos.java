@@ -22,7 +22,10 @@ public final class CommonDtos {
     public record ExamQuestionView(Long id, Integer orderIndex, String prompt, Integer maxWords) {
     }
 
-    public record HealthView(String status, String database, String analysis) {
+    public record LivenessView(String status) {
+    }
+
+    public record ReadinessView(String status, String database, String analysis, String runner) {
     }
 
     public record ErrorView(Instant timestamp, int status, String error, String message, String path) {

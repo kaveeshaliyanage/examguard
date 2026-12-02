@@ -196,7 +196,6 @@ def generate_pair_cohort(
         candidates=candidates,
         config=PairConfig(
             minAnswerChars=20,
-            similarityThreshold=0.5,
             rareDfMax=3,
             timingWindowSeconds=120,
             maxFindings=500,

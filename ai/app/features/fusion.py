@@ -69,6 +69,32 @@ def _clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
     return max(low, min(high, value))
 
 
+def apply_learned_priority(
+    result: FusionResult,
+    learned_score: float | None,
+    *,
+    cap: float | None = None,
+) -> FusionResult:
+    if learned_score is None or result.score <= 0:
+        return result
+    learned_score = round(_clamp(learned_score, 0.0, 100.0), 2)
+    scale = learned_score / result.score
+    contributions = {key: round(value * scale, 2) for key, value in result.contributions.items()}
+    score = learned_score
+    capped = result.capped
+    if cap is not None:
+        score = min(score, cap)
+        capped = True
+    return FusionResult(
+        score=max(0.0, min(100.0, round(score, 2))),
+        band=priority_band(score),
+        weights=result.weights,
+        contributions=contributions,
+        capped=capped,
+        learned=True,
+    )
+
+
 def _learned(kind: str, vector: list[float]) -> float | None:
     if not settings.use_learned_fusion:
         return None
@@ -121,6 +147,7 @@ def fuse_pair(
     semantic_available: bool,
     completeness_warning: bool,
     coverage_warning: bool,
+    use_learned: bool = True,
 ) -> FusionResult:
     weights = pair_weights(semantic_available)
     contributions = {
@@ -132,26 +159,21 @@ def fuse_pair(
     if completeness_warning or coverage_warning:
         score = min(score, PAIR_CAP_INCOMPLETE)
         capped = score >= PAIR_CAP_INCOMPLETE
-
-    learned = _learned(
-        "pair",
-        [features.get(name, 0.0) for name in PAIR_FEATURE_ORDER],
-    )
-    if learned is not None and score > 0:
-        scale = learned / score
-        contributions = {k: round(v * scale, 2) for k, v in contributions.items()}
-        score = learned
-        if completeness_warning or coverage_warning:
-            score = min(score, PAIR_CAP_INCOMPLETE)
-            capped = True
-
-    return FusionResult(
+    result = FusionResult(
         score=max(0.0, min(100.0, round(score, 2))),
         band=priority_band(score),
         weights=weights,
         contributions=contributions,
         capped=capped,
-        learned=learned is not None,
+    )
+    learned = _learned(
+        "pair",
+        [features.get(name, 0.0) for name in PAIR_FEATURE_ORDER],
+    ) if use_learned else None
+    return apply_learned_priority(
+        result,
+        learned,
+        cap=PAIR_CAP_INCOMPLETE if completeness_warning or coverage_warning else None,
     )
 
 
@@ -160,6 +182,7 @@ def fuse_incident(
     *,
     low_coverage: bool,
     only_unclassified: bool,
+    use_learned: bool = True,
 ) -> FusionResult:
     contributions = {
         name: round(weight * _clamp(features.get(name, 0.0)) * 100.0, 2)
@@ -173,27 +196,23 @@ def fuse_incident(
     if low_coverage:
         score = min(score, INCIDENT_CAP_LOW_COVERAGE)
         capped = True
-
-    learned = _learned(
-        "incident",
-        [features.get(name, 0.0) for name in INCIDENT_FEATURE_ORDER],
-    )
-    if learned is not None and score > 0:
-        scale = learned / score
-        contributions = {k: round(v * scale, 2) for k, v in contributions.items()}
-        score = learned
-        if only_unclassified:
-            score = min(score, INCIDENT_CAP_UNCLASSIFIED_ONLY)
-            capped = True
-        if low_coverage:
-            score = min(score, INCIDENT_CAP_LOW_COVERAGE)
-            capped = True
-
-    return FusionResult(
+    result = FusionResult(
         score=max(0.0, min(100.0, round(score, 2))),
         band=priority_band(score),
         weights=dict(INCIDENT_WEIGHTS),
         contributions=contributions,
         capped=capped,
-        learned=learned is not None,
     )
+    learned = _learned(
+        "incident",
+        [features.get(name, 0.0) for name in INCIDENT_FEATURE_ORDER],
+    ) if use_learned else None
+    caps = [
+        cap
+        for active, cap in (
+            (only_unclassified, INCIDENT_CAP_UNCLASSIFIED_ONLY),
+            (low_coverage, INCIDENT_CAP_LOW_COVERAGE),
+        )
+        if active
+    ]
+    return apply_learned_priority(result, learned, cap=min(caps) if caps else None)

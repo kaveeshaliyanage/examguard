@@ -31,6 +31,12 @@ from app.services.authorship_analysis import analyze_authorship
 from app.training.authorship_cohorts import generate_authorship_case
 
 client = TestClient(app)
+TOKEN_HEADERS = {"X-Analysis-Token": "shared-secret"}
+
+
+@pytest.fixture(autouse=True)
+def analysis_token(monkeypatch):
+    monkeypatch.setenv("ANALYSIS_TOKEN", "shared-secret")
 
 
 def _machine_case(seed: str = "authorship-test") -> AuthorshipRequest:
@@ -204,7 +210,7 @@ def test_empty_request_is_safe():
 
 def test_authorship_endpoint_contract():
     payload = _request_payload(_machine_case())
-    response = client.post("/analyze/authorship", json=payload)
+    response = client.post("/analyze/authorship", json=payload, headers=TOKEN_HEADERS)
     assert response.status_code == 200
     body = response.json()
     assert body["stats"]["kind"] == "authorship"
@@ -223,11 +229,11 @@ def test_authorship_endpoint_contract():
 def test_authorship_endpoint_rejects_contamination_and_duplicates():
     payload = _request_payload(_machine_case())
     payload["candidates"][0]["events"] = []
-    assert client.post("/analyze/authorship", json=payload).status_code == 422
+    assert client.post("/analyze/authorship", json=payload, headers=TOKEN_HEADERS).status_code == 422
 
     payload = _request_payload(_machine_case())
     payload["candidates"].append(payload["candidates"][0])
-    assert client.post("/analyze/authorship", json=payload).status_code == 422
+    assert client.post("/analyze/authorship", json=payload, headers=TOKEN_HEADERS).status_code == 422
 
 
 def test_root_and_health_advertise_authorship():

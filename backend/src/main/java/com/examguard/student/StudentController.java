@@ -7,6 +7,8 @@ import com.examguard.student.StudentDtos.LoginRequest;
 import com.examguard.student.StudentDtos.RegisterRequest;
 import com.examguard.student.StudentDtos.StudentAttemptSummary;
 import com.examguard.student.StudentDtos.StudentProfile;
+import com.examguard.service.AuthSessionService;
+import com.examguard.security.ClientAddressResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -25,20 +27,25 @@ import java.util.List;
 public class StudentController {
 
     private final StudentService studentService;
+    private final AuthSessionService authSessionService;
+    private final ClientAddressResolver clientAddressResolver;
 
-    public StudentController(StudentService studentService) {
+    public StudentController(StudentService studentService, AuthSessionService authSessionService,
+                             ClientAddressResolver clientAddressResolver) {
         this.studentService = studentService;
+        this.authSessionService = authSessionService;
+        this.clientAddressResolver = clientAddressResolver;
     }
 
     @PostMapping("/auth/register")
     @ResponseStatus(HttpStatus.CREATED)
-    public AuthResponse register(@Valid @RequestBody RegisterRequest request) {
-        return studentService.register(request);
+    public AuthResponse register(@Valid @RequestBody RegisterRequest request, HttpServletRequest http) {
+        return studentService.register(request, clientAddressResolver.resolve(http));
     }
 
     @PostMapping("/auth/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
-        return studentService.login(request, http.getRemoteAddr());
+        return studentService.login(request, clientAddressResolver.resolve(http));
     }
 
     @GetMapping("/me")
@@ -49,11 +56,23 @@ public class StudentController {
     @PostMapping("/attempts/join")
     public JoinResponse join(Authentication authentication, @Valid @RequestBody JoinRequest request,
                              HttpServletRequest http) {
-        return studentService.join(authentication, request, http.getRemoteAddr());
+        return studentService.join(authentication, request, clientAddressResolver.resolve(http));
     }
 
     @GetMapping("/attempts")
     public List<StudentAttemptSummary> attempts(Authentication authentication) {
         return studentService.attempts(authentication);
+    }
+
+    @PostMapping("/auth/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(Authentication authentication) {
+        authSessionService.logout(authentication);
+    }
+
+    @PostMapping("/auth/logout-all")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logoutAll(Authentication authentication) {
+        authSessionService.logoutAll(authentication);
     }
 }

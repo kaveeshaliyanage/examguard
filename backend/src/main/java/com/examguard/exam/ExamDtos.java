@@ -8,6 +8,7 @@ import com.examguard.domain.QuestionType;
 import com.examguard.domain.ResourceCategory;
 import com.examguard.exam.QuestionPayloads.AnswerKey;
 import com.examguard.exam.QuestionPayloads.Content;
+import com.examguard.outbox.OutboxStatus;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -183,6 +184,27 @@ public final class ExamDtos {
             Instant issuedAt,
             Instant sentAt,
             boolean requiresPin,
-            boolean mailConfigured) {
+            boolean mailConfigured,
+            int queued) {
+    }
+
+    public record PinDeliveryView(
+            Long id,
+            String recipient,
+            OutboxStatus status,
+            int attempts,
+            Instant nextAttemptAt,
+            Instant lastAttemptAt,
+            Instant completedAt,
+            String errorCode,
+            Instant createdAt) {
+    }
+
+    public record PinDeliverySummary(
+            int pending,
+            int sent,
+            int failed,
+            int deadLetter,
+            List<PinDeliveryView> deliveries) {
     }
 }

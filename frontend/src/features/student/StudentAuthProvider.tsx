@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
+import { revokeSession } from '../../api/accountApi';
 import { loginStudent, registerStudent } from '../../api/studentApi';
 import {
   clearStudentSession,
@@ -13,6 +14,7 @@ interface StudentAuthContextValue {
   signIn: (email: string, password: string) => Promise<StudentSession>;
   register: (email: string, password: string, displayName: string) => Promise<StudentSession>;
   signOut: () => void;
+  endLocalSession: () => void;
 }
 
 const fallback: StudentAuthContextValue = {
@@ -20,6 +22,7 @@ const fallback: StudentAuthContextValue = {
   signIn: () => Promise.reject(new Error('StudentAuthProvider is missing')),
   register: () => Promise.reject(new Error('StudentAuthProvider is missing')),
   signOut: () => undefined,
+  endLocalSession: () => undefined,
 };
 
 const StudentAuthContext = createContext<StudentAuthContextValue>(fallback);
@@ -56,13 +59,22 @@ export function StudentAuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(() => {
+    const current = readStudentSession();
+    clearStudentSession();
+    setSession(null);
+    if (current) {
+      void revokeSession(current.token, 'student');
+    }
+  }, []);
+
+  const endLocalSession = useCallback(() => {
     clearStudentSession();
     setSession(null);
   }, []);
 
   const value = useMemo(
-    () => ({ session, signIn, register, signOut }),
-    [session, signIn, register, signOut],
+    () => ({ session, signIn, register, signOut, endLocalSession }),
+    [session, signIn, register, signOut, endLocalSession],
   );
 
   return <StudentAuthContext.Provider value={value}>{children}</StudentAuthContext.Provider>;

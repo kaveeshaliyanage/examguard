@@ -56,4 +56,8 @@ public interface AttemptRepository extends JpaRepository<Attempt, Long> {
     long countByExamIdAndReleasedAtIsNotNull(Long examId);
 
     long countByExamIdAndStatusAndReleasedAtIsNull(Long examId, AttemptStatus status);
+
+    /** Attempts that still hold a pre-V9 plaintext photo; see {@code LegacyIdentityPhotoMigrator}. */
+    @Query("select a.id from Attempt a where a.profilePhoto is not null")
+    List<Long> findIdsWithLegacyPhoto();
 }

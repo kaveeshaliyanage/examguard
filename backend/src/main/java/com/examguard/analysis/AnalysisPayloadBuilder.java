@@ -107,7 +107,7 @@ public class AnalysisPayloadBuilder {
 
         PairAnalysisRequest pairRequest = new PairAnalysisRequest(
                 exam.getId(), modelVersion, questionPayloads, pairCandidates,
-                new PairConfig(20, 0.5, 3, 120, 500));
+                new PairConfig(20, 3, 120, 500));
         IncidentAnalysisRequest incidentRequest = new IncidentAnalysisRequest(
                 exam.getId(), modelVersion, incidentCandidates, rulePayloads(exam.getId()),
                 new IncidentConfig(120, 60.0, 500));

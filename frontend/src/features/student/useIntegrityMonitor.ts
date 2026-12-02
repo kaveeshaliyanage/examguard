@@ -97,8 +97,8 @@ export function useIntegrityMonitor({
       }
       episodeRef.current = null;
       const occurredAt = new Date().toISOString();
-      // Close the episode only after the leave has settled: the server dedupes on
-      // (attemptId, episodeKey), so overlapping requests would race the unique key.
+      // Wait for the leave request so the two signals are recorded in order. The server
+      // deduplicates on (attemptId, episodeKey, signal), so both are retained.
       const pending = inFlightRef.current;
       if (pending) {
         void pending.then(() => send(episode.key, 'FOCUS_RETURN', occurredAt));

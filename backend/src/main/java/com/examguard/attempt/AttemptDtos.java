@@ -118,6 +118,7 @@ public final class AttemptDtos {
             Instant completedAt,
             Instant photoTakenAt,
             String photoDataUrl,
+            Instant photoExpiresAt,
             Map<String, Object> checks) {
     }
 

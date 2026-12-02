@@ -15,9 +15,7 @@ export function AttemptStatusChip({ status }: { status: string }) {
           ? 'success'
           : status === 'TERMINATED'
             ? 'error'
-            : status === 'EXPIRED'
-              ? 'default'
-              : 'info'
+            : 'info'
       }
       label={humanize(status)}
     />

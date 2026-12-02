@@ -30,7 +30,7 @@ class StrikeServiceIT extends ApiTestBase {
     private IntegrityEventRepository integrityEventRepository;
 
     @Test
-    void duplicateEpisodeKeyOnlyCountsOneStrike() throws Exception {
+    void duplicateSignalsAreDeduplicatedPerEpisodeAndType() throws Exception {
         Exam exam = openExam();
         JsonNode joined = join(exam);
         long attemptId = joined.get("attemptId").asLong();
@@ -43,8 +43,14 @@ class StrikeServiceIT extends ApiTestBase {
         signal(token, attemptId, "episode-1", "FOCUS_LOSS")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.strikeCount").value(1));
+        signal(token, attemptId, "episode-1", "FOCUS_RETURN")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.strikeCount").value(1));
+        signal(token, attemptId, "episode-1", "FOCUS_RETURN")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.strikeCount").value(1));
 
-        assertThat(integrityEventRepository.countByAttemptId(attemptId)).isEqualTo(1);
+        assertThat(integrityEventRepository.countByAttemptId(attemptId)).isEqualTo(2);
     }
 
     @Test

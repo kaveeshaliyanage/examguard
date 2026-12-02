@@ -13,7 +13,7 @@ import java.util.Set;
 public class AttemptStateMachine {
 
     private static final Set<AttemptStatus> OPEN_TARGETS =
-            EnumSet.of(AttemptStatus.SUBMITTED, AttemptStatus.TERMINATED, AttemptStatus.EXPIRED);
+            EnumSet.of(AttemptStatus.SUBMITTED, AttemptStatus.TERMINATED);
 
     public void requireInProgress(Attempt attempt) {
         if (attempt.getStatus() != AttemptStatus.IN_PROGRESS) {

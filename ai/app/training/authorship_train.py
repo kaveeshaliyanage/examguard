@@ -14,6 +14,7 @@ installed so the environment is reproducible, but no lightgbm estimator is train
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import random
 from datetime import datetime, timezone
@@ -37,6 +38,7 @@ from ..authorship.classifier import (
 )
 from ..authorship.features import AUTHORSHIP_FEATURE_ORDER
 from .authorship_eval import auroc, expected_calibration_error, tpr_at_fpr
+from .authorship_export import row_id, write_jsonl
 
 SPLIT_FRACTIONS = (0.7, 0.15, 0.15)
 
@@ -70,6 +72,41 @@ def split_by_author(
         return [row for row in rows if (row.get("authorId") or row["cohort"]) in group]
 
     return pick(train_authors), pick(val_authors), pick(test_authors)
+
+
+def _write_split_artifacts(
+    out_dir: Path,
+    rows: list[dict],
+    train: list[dict],
+    val: list[dict],
+    test: list[dict],
+    seed: int,
+) -> dict:
+    def authors(part: list[dict]) -> list[str]:
+        return sorted({row.get("authorId") or row["cohort"] for row in part})
+
+    split = {
+        "seed": seed,
+        "splitBy": "author/cohort",
+        "trainAuthors": authors(train),
+        "validationAuthors": authors(val),
+        "testAuthors": authors(test),
+        "trainRowIds": [row_id(row) for row in train],
+        "validationRowIds": [row_id(row) for row in val],
+        "testRowIds": [row_id(row) for row in test],
+        "datasetRowIds": [row_id(row) for row in rows],
+    }
+    if not test:
+        raise SystemExit("authorship test split is empty; generate more authors")
+    split["testRowsSha256"] = write_jsonl(out_dir / "authorship-test.jsonl", test)
+    body = {key: value for key, value in split.items() if key != "sha256"}
+    split["sha256"] = hashlib.sha256(
+        json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    (out_dir / "authorship.splits.json").write_text(
+        json.dumps(split, indent=2) + "\n", encoding="utf-8"
+    )
+    return split
 
 
 def _vector(row: dict, order: list[str]) -> list[float]:
@@ -154,6 +191,7 @@ def train_authorship(
     metrics = _metrics(y_test, test_scores, threshold)
 
     out_dir.mkdir(parents=True, exist_ok=True)
+    split = _write_split_artifacts(out_dir, rows, train, val, test, seed)
     joblib.dump(model, out_dir / "authorship.joblib")
 
     metadata = {
@@ -170,6 +208,8 @@ def train_authorship(
             "validation": len(val),
             "test": len(test),
             "splitBy": "author/cohort",
+            "sha256": split["sha256"],
+            "testRowsSha256": split["testRowsSha256"],
         },
         "threshold": threshold,
         "metrics": metrics,
@@ -267,8 +307,8 @@ passed through a logistic link with center {RULES_CENTER} and gain {RULES_GAIN}.
 cd ai
 python -m app.training.authorship_export --out data-authorship --cohorts 200 --seed {manifest['seed']}
 python -m app.training.authorship_train --data data-authorship --out models --seed {manifest['seed']}
-python -m app.training.authorship_eval --data data-authorship/authorship.jsonl \\
-    --model models/authorship.joblib
+python -m app.training.authorship_eval --data models/authorship-test.jsonl \\
+    --split-file models/authorship.splits.json --model models/authorship.joblib
 ```
 """
 

@@ -217,7 +217,7 @@ export function AdminDashboardPage() {
             Administration
           </Typography>
           <Typography color="text.secondary">
-            Accounts, exams, the analysis service and the audit trail in one place.
+            Exam activity, analysis service health and the audit trail in one place.
           </Typography>
         </Box>
 

@@ -132,5 +132,4 @@ export const statusTones: Record<string, ColorToken> = {
   IN_PROGRESS: integrityTones.info,
   SUBMITTED: integrityTones.safe,
   TERMINATED: integrityTones.terminated,
-  EXPIRED: integrityTones.neutral,
 };

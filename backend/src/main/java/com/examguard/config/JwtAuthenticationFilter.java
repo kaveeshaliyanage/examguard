@@ -1,5 +1,6 @@
 package com.examguard.config;
 
+import com.examguard.service.AuthSessionService;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
@@ -21,9 +22,11 @@ import java.util.List;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
+    private final AuthSessionService authSessionService;
 
-    public JwtAuthenticationFilter(JwtService jwtService) {
+    public JwtAuthenticationFilter(JwtService jwtService, AuthSessionService authSessionService) {
         this.jwtService = jwtService;
+        this.authSessionService = authSessionService;
     }
 
     @Override
@@ -36,23 +39,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (header != null && header.startsWith("Bearer ")) {
             try {
                 Claims claims = jwtService.parse(header.substring(7).trim());
-                String role = claims.get("role", String.class);
-                if (role != null) {
-                    List<SimpleGrantedAuthority> authorities = new ArrayList<>();
-                    authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
-                    String scope = claims.get("scope", String.class);
-                    if (scope != null && !scope.isBlank()) {
-                        authorities.add(new SimpleGrantedAuthority("SCOPE_" + scope));
-                    }
-                    UsernamePasswordAuthenticationToken authentication =
-                            new UsernamePasswordAuthenticationToken(
-                                    claims.getSubject(),
-                                    null,
-                                    authorities);
-                    authentication.setDetails(claims);
-                    SecurityContextHolder.getContext().setAuthentication(authentication);
+                AuthSessionService.ValidatedSession session = authSessionService.validate(claims);
+                List<SimpleGrantedAuthority> authorities = new ArrayList<>();
+                authorities.add(new SimpleGrantedAuthority("ROLE_" + session.role()));
+                if (session.scope() != null) {
+                    authorities.add(new SimpleGrantedAuthority("SCOPE_" + session.scope()));
                 }
-            } catch (JwtException | IllegalArgumentException ignored) {
+                UsernamePasswordAuthenticationToken authentication =
+                        new UsernamePasswordAuthenticationToken(
+                                claims.getSubject(),
+                                null,
+                                authorities);
+                authentication.setDetails(session);
+                SecurityContextHolder.getContext().setAuthentication(authentication);
+            } catch (JwtException | IllegalArgumentException | InvalidAuthSessionException ignored) {
                 SecurityContextHolder.clearContext();
             }
         }

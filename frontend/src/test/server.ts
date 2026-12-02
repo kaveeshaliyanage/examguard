@@ -13,6 +13,7 @@ export const handlers = [
     return HttpResponse.json({ message: 'Finding not found' }, { status: 404 });
   }),
   http.post('/api/public/join', () => HttpResponse.json(joinResponse)),
+  http.post('/api/auth/logout', () => new HttpResponse(null, { status: 204 })),
 ];
 
 export const server = setupServer(...handlers);

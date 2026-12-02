@@ -21,6 +21,7 @@ from app.training.authorship_eval import (
     expected_calibration_error,
     gate_metrics,
     tpr_at_fpr,
+    validate_held_out_rows,
 )
 from app.training.authorship_export import export_authorship_dataset
 from app.training.authorship_train import _model_card, split_by_author, train_authorship
@@ -197,6 +198,16 @@ def test_training_produces_loadable_artifacts_and_model_card(tmp_path):
     assert metadata["scoreCap"] == 54.0
     assert metadata["bandCeiling"] == "MEDIUM"
     assert metadata["splits"]["splitBy"] == "author/cohort"
+    assert (model_dir / "authorship-test.jsonl").exists()
+    split = json.loads((model_dir / "authorship.splits.json").read_text(encoding="utf-8"))
+    test_rows = [
+        json.loads(line)
+        for line in (model_dir / "authorship-test.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    validate_held_out_rows(test_rows, split)
+    assert len(test_rows) == metadata["splits"]["test"]
+    assert set(split["trainAuthors"]).isdisjoint(split["testAuthors"])
+    assert set(split["validationAuthors"]).isdisjoint(split["testAuthors"])
 
     model = joblib.load(artifact)
     vector = [0.0] * len(AUTHORSHIP_FEATURE_ORDER)

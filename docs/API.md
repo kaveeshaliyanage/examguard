@@ -1,8 +1,9 @@
 # HTTP API
 
 Base path `/api`. JSON only. Staff endpoints require `Authorization: Bearer <staff token>`.
-Candidate endpoints require an attempt token from `/public/join`; student-account endpoints require
-the token from `/student/auth/login` (`role=STUDENT`, `scope=ACCOUNT`). Error shape:
+Candidate endpoints require an `ATTEMPT`-scoped token from `/public/join`; collector event endpoints
+require the separate `COLLECTOR`-scoped token. Student-account endpoints require the token from
+`/student/auth/login` (`role=STUDENT`, `scope=ACCOUNT`). Error shape:
 
 ```json
 { "timestamp": "2026-11-01T10:00:00Z", "status": 400, "error": "Bad Request",
@@ -14,8 +15,16 @@ Scores are review priority 0-100, bands `LOW | MEDIUM | HIGH | CRITICAL`.
 ## Public
 
 ### `GET /health`
+Process liveness only; it does not contact dependencies.
 ```json
-{ "status": "UP", "database": "UP", "analysis": "UP" }
+{ "status": "UP" }
+```
+
+### `GET /ready`
+Readiness for the database, analysis service and code runner. Returns `200` only when all three are
+available; otherwise returns `503` with `status: "DEGRADED"` and each dependency marked `UP` or `DOWN`.
+```json
+{ "status": "UP", "database": "UP", "analysis": "UP", "runner": "UP" }
 ```
 
 ### `POST /auth/login`
@@ -32,6 +41,27 @@ Staff only (`ADMIN`, `LECTURER`, `REVIEWER`). A student account is refused with 
 ### `GET /auth/me`
 Returns the same `user` object.
 
+### Sessions and passwords
+
+Every issued token (staff, student account, attempt, collector) is recorded in `auth_session` by its
+`jti`. Each request re-validates the session, so revoking it takes effect immediately, and a password
+change, reset, role change or disable bumps the user's `token_version` and ends every session.
+
+| Endpoint | Auth | Behaviour |
+| --- | --- | --- |
+| `POST /auth/logout` | any token | `204`; revokes the calling session |
+| `POST /auth/logout-all` | staff or student account | `204`; revokes every session of the account |
+| `POST /auth/change-password` | staff or student account | `{ "currentPassword", "newPassword" }` → `204`; wrong current password `400`; revokes every session, including the caller's |
+| `POST /auth/forgot-password` | public | `{ "email" }` → always `202`, whether or not the account exists. Queues an encrypted reset email through the outbox. Throttled per client address and email (`429` with `Retry-After`) |
+| `POST /auth/reset-password` | public | `{ "token", "newPassword" }` → `204`; single use, expires, `400` "Reset link is invalid or has expired" otherwise. Revokes every session |
+
+Passwords must be 12–100 characters and at most 72 UTF-8 bytes (`PASSWORD_MIN_LENGTH` can raise the
+minimum). The reset email links to `PASSWORD_RESET_URL?token=…`; the frontend page drops the token from
+the address bar as soon as it has read it.
+
+Login, registration, PIN joins, password resets and admin actions share a database-backed throttle
+(`auth_throttle`), so limits hold across replicas and restarts.
+
 ### `POST /public/join`
 ```json
 { "examCode": "DEMO-101", "candidateCode": "C001", "accessPin": "246810" }
@@ -46,8 +76,8 @@ returns 403 as well. An in-progress attempt stays resumable after `closesAt`.
 ```json
 {
   "attemptId": 1,
-  "sessionToken": "<attempt jwt>",
-  "collectorToken": "<same token; convenience for the extension handshake>",
+  "sessionToken": "<attempt-scoped jwt>",
+  "collectorToken": "<distinct collector-scoped jwt for extension events only>",
   "status": "IN_PROGRESS",
   "startedAt": "2026-11-01T09:00:00Z",
   "activeStartedAt": "2026-11-01T09:04:00Z",
@@ -71,7 +101,7 @@ returns 403 as well. An in-progress attempt stays resumable after `closesAt`.
 
 Join rules:
 
-- `409` if the attempt is already submitted, expired or terminated.
+- `409` if the attempt is already submitted or terminated.
 - `409` when starting a **new** attempt outside the schedule (`opensAt` future → "This exam opens at …",
   `closesAt` past → "This exam closed at …"). An attempt already `IN_PROGRESS` always resumes, even
   after `closesAt`, so saved answers are never stranded.
@@ -84,7 +114,7 @@ Join rules:
   Exams without a roster keep open join by code, and enrolment is only checked when a new attempt is
   created.
 
-## Candidate (attempt token)
+## Candidate (attempt or collector token)
 
 ### `GET /attempts/{attemptId}`
 Same shape as the join response minus the token, plus `lastSeenAt`, `strikeCount`, `maxStrikes`,
@@ -132,13 +162,16 @@ indentation and line breaks are part of the answer.
 { "late": false }
 ```
 ```json
-{ "attemptId": 1, "status": "SUBMITTED", "submittedAt": "..." }
+{ "attemptId": 1, "status": "SUBMITTED", "submittedAt": "...", "late": false }
 ```
-Submission is idempotent. After committing, automatic coding questions are judged in the sandbox; a
-runner outage never fails the submission and never awards zero — the answer stays ungraded until a
-re-run.
+Submission is idempotent. A manual submit at or after the deadline uses the same canonical expiry
+representation as the scheduler: `status=SUBMITTED`, `autoSubmitted=true`, `submittedAt=deadline` and
+`late=false`. Answers saved before the deadline are retained. After committing, automatic coding
+questions are judged in the sandbox; a runner outage never fails the submission and never awards
+zero — the answer stays ungraded until a re-run.
 
 ### `POST /attempts/{attemptId}/events`
+Requires the `COLLECTOR` token; an `ATTEMPT` token is refused.
 ```json
 {
   "events": [
@@ -156,6 +189,7 @@ Duplicates are detected by `(attemptId, clientEventId)`. Events outside the atte
 5-minute allowance are rejected. Domain is required for `NAVIGATION`.
 
 ### `POST /attempts/{attemptId}/heartbeat`
+Requires the `COLLECTOR` token; an `ATTEMPT` token is refused.
 ```json
 { "coverageStart": "...", "lastSeenAt": "...", "eventCount": 14,
   "domainsObserved": 3, "extensionConnected": true }
@@ -170,7 +204,8 @@ Duplicates are detected by `(attemptId, clientEventId)`. Events outside the atte
 { "strikeCount": 2, "maxStrikes": 3, "terminated": false, "status": "IN_PROGRESS" }
 ```
 `signal` is `FOCUS_LOSS`, `FOCUS_RETURN` or `VISIBILITY_HIDDEN`. Signals are de-duplicated by
-`(attemptId, episodeKey)`, so a retried report never adds a strike. The `maxStrikes`-th `FOCUS_LOSS`
+`(attemptId, episodeKey, signalType)`, so a retried report never adds a strike and the matching
+focus-loss/focus-return pair is retained. The `maxStrikes`-th `FOCUS_LOSS`
 returns `terminated: true` with `status: "TERMINATED"`, auto-grades the saved answers and later saves
 or submits return `409`. The runtime watcher also reports `FULLSCREEN_EXIT`, `GAZE_AWAY`,
 `GAZE_RETURN`, `CAMERA_LOST`, `NOISE_HIGH`, `NETWORK_LOST` and `NETWORK_RESTORED`; these are
@@ -272,10 +307,11 @@ Full replacement of the editable settings. Exam **owner only**; writes audit act
 ```
 `durationMinutes` is 5–600, `maxStrikes` 1–10, and a present pair must satisfy `opensAt < closesAt`
 (otherwise `400`). `resourceRules` replaces the whole set. The **code is immutable** — it is the join
-key. Editing stays allowed after candidates join; duration is evaluated when an attempt is submitted
-and when the expiry sweep runs, so it affects lateness and remaining timers, not already-confirmed
-preflight timestamps. Switching `requiresPreflight` on only affects attempts that have not confirmed
-the wizard yet; attempts already started keep their saved answers.
+key. Editing stays allowed after candidates join; duration is read from the current exam when the
+countdown, save path and expiry sweep evaluate the deadline, so changing it can affect attempts
+already under way. It does not rewrite `activeStartedAt` or `preflightCompletedAt`. Switching
+`requiresPreflight` on only affects attempts that have not confirmed the wizard yet; attempts already
+started keep their saved answers.
 
 ### `GET /exams/{id}/roster`
 ```json
@@ -294,26 +330,69 @@ invalid addresses are `400`. Owner only.
 `204`. Owner only. Removing the last entry re-opens join by exam code alone.
 
 ### `POST /exams/{id}/pin`
-Owner only. Rotates the exam PIN to a new random six digits and emails it to every roster address when
-mail is enabled. Only a BCrypt hash is stored; the plaintext is returned exactly once and is never
-logged or audited. Rotating invalidates the previous PIN for new joins.
+Owner only. Rotates the exam PIN to a new random six digits and transactionally queues one encrypted
+email job per roster address when mail is enabled. Only a BCrypt hash is stored; the plaintext is
+returned exactly once and is never logged or audited. Rotating invalidates the previous PIN for new
+joins and terminally supersedes its pending or failed email jobs.
 ```json
-{ "pin": "246810", "recipients": 42, "emailed": 41, "failedRecipients": ["bounced@example.edu"],
-  "issuedAt": "...", "sentAt": "...", "requiresPin": true, "mailConfigured": true }
+{ "pin": "246810", "recipients": 42, "emailed": 0, "failedRecipients": [],
+  "issuedAt": "...", "sentAt": null, "requiresPin": true, "mailConfigured": true, "queued": 42 }
 ```
 `mailConfigured` is `false` when `MAIL_ENABLED` is off or no mail sender exists, in which case
-`emailed` is 0 and the lecturer reads the PIN from this one-time response. A roster-less exam returns
-`recipients: 0`; the PIN still works for code-only joins. With no roster this is still useful as a
-shared class PIN.
+`queued` is 0 and the lecturer reads the PIN from this one-time response. `emailed` and
+`failedRecipients` are retained as legacy response fields and are always `0` and `[]`; delivery now
+completes asynchronously. A roster-less exam returns `recipients: 0`; the PIN still works for
+code-only joins. SMTP acceptance is not proof of inbox delivery.
+
+### `GET /exams/{id}/pin/deliveries`
+Owner only. Returns delivery status for every current or superseded PIN email job:
+```json
+{
+  "pending": 1, "sent": 39, "failed": 1, "deadLetter": 1,
+  "deliveries": [{
+    "id": 18, "recipient": "c001@students.example", "status": "FAILED", "attempts": 1,
+    "nextAttemptAt": "...", "lastAttemptAt": "...", "completedAt": null,
+    "errorCode": "SMTP_ERROR", "createdAt": "..."
+  }]
+}
+```
+`PENDING` includes queued, in-flight and lease-recovery work. `FAILED` retains its encrypted payload
+and retries automatically with backoff. `DEAD_LETTER` has no payload and cannot be retried;
+`SUPERSEDED` means a newer PIN replaced it. Successful and terminally failed jobs never expose the PIN.
+
+### `POST /exams/{id}/pin/deliveries/{eventId}/retry`
+Owner only. Resets the attempt budget for a `FAILED` current-generation delivery and returns the same
+summary as the status endpoint. `409` is returned for pending, sent, dead-lettered or superseded jobs;
+a dead-lettered or superseded recipient needs a newly issued PIN.
 
 ### `GET /exams/{id}/attempts/{attemptId}/preflight`
 Exam viewer or owner. The identity photo captured in the wizard plus its stored checks:
 ```json
 { "completedAt": "...", "photoTakenAt": "...", "photoDataUrl": "data:image/jpeg;base64,...",
+  "photoExpiresAt": "...",
   "checks": { "fullscreen": true, "connectionOk": true, "...": true,
               "noiseLevel": "-52 dBFS", "gazeMethod": "native", "ambientNoiseDb": -52 } }
 ```
-`photoDataUrl` and `checks` are `null` when the attempt skipped the wizard.
+`photoDataUrl` and `checks` are `null` when the attempt skipped the wizard. The photo is decrypted from
+`identity_photo` for this response only; `photoDataUrl` and `photoExpiresAt` are `null` once it has been
+deleted or its retention period (`PHOTO_RETENTION_DAYS`, default 90) has passed.
+
+### `DELETE /exams/{id}/attempts/{attemptId}/photo`
+Exam owner or admin. `204`; `404` when no photo is stored. Audited as `IDENTITY_PHOTO_DELETED`.
+
+### `POST /exams/{id}/erase`
+Exam owner or admin. Body `{ "confirmCode": "NET-101" }` must equal the exam code (`400` otherwise).
+Refused with `409` while the exam is `OPEN` or any attempt is `IN_PROGRESS`. In one transaction it deletes
+the exam with its questions, rules, roster, permissions, candidates, attempts, answer revisions, grades,
+activity and integrity events, attempt sessions, identity photos, analysis runs, findings, evidence,
+review decisions, queued PIN mail and the exam's audit entries, then writes a single `EXAM_ERASED` audit
+entry (exam code, title, per-table counts; no candidate data). Returns
+`{ "examCode": "NET-101", "deleted": { "attempts": 12, "...": 0, "exam": 1 } }`.
+
+### `DELETE /exams/{id}/photos`
+Exam owner or admin. Deletes every identity photo for the exam and returns `{ "deleted": 3 }`. Audited as
+`IDENTITY_PHOTOS_DELETED`. The hourly retention sweep deletes expired photos and audits
+`IDENTITY_PHOTOS_EXPIRED` with the count.
 
 ### `PATCH /exams/{id}/status`
 ```json
@@ -330,8 +409,8 @@ Allowed: `DRAFT`, `OPEN`, `CLOSED`, `ANALYSED` (the last is set by the analysis 
     "coverageWarning": false, "lateSubmission": false } ]
 ```
 `activeStartedAt` is the real timer start (preflight confirmation or join) and is `null` while the
-wizard is still pending; `autoSubmitted` marks attempts stopped by the deadline sweep; `hasPhoto`
-says whether an identity photo is stored.
+wizard is still pending; `autoSubmitted` marks attempts stopped at the deadline by the sweep or a late
+manual submit; `hasPhoto` says whether an identity photo is stored.
 
 ### `POST /exams/{id}/questions`
 Creates one question (`PUT /exams/{id}/questions/{questionId}` updates, `DELETE` removes). Owner only.
@@ -378,7 +457,9 @@ status, hidden, durationMs }] }`.
 ```json
 { "awardedPoints": 3.00, "comment": "Part marks for the approach" }
 ```
-Reviewer or owner. Marks the grade `MANUAL` and writes `ANSWER_GRADED`.
+Exam review permission: admin, global `REVIEWER`, or a lecturer with `OWNER`/`REVIEWER` on the exam.
+A lecturer with only `VIEWER` access receives `403`. Marks the grade `MANUAL` and writes
+`ANSWER_GRADED`.
 
 ### `POST /exams/{id}/grades/release`
 Owner only. Stamps `releasedAt` on graded attempts so students can open their report; returns
@@ -515,9 +596,29 @@ from submitted attempts (`gradedAt`, `releasedAt`).
 
 ## Admin
 
+All admin endpoints require an enabled `ADMIN`, are throttled, and are audited.
+
 ### `GET /admin/users`
+Every account: `{ "id", "email", "displayName", "role", "enabled", "createdAt", "lastLoginAt",
+"passwordChangedAt", "disabledAt", "emailVerifiedAt" }`.
+
 ### `POST /admin/users`
 ```json
 { "email": "new@example.org", "displayName": "New Reviewer",
-  "password": "ChangeMe123!", "role": "REVIEWER" }
+  "password": "a long passphrase", "role": "REVIEWER" }
 ```
+`201` with the user view; `409` when the email exists. The password follows the policy above.
+
+### `PATCH /admin/users/{id}/role`
+`{ "role": "LECTURER" }`. Revokes the user's sessions. Administrators cannot demote themselves, and the
+last enabled administrator cannot be demoted (`403`/`409`).
+
+### `POST /admin/users/{id}/disable` and `/enable`
+Disabling revokes every session, including attempt tokens. Refused for yourself, for the last enabled
+administrator, and for a lecturer who owns an open exam or one with an attempt in progress (`409`).
+
+### `POST /admin/users/{id}/force-password-reset`
+`202`. Revokes sessions and queues a single-use reset link. The old password works until a new one is set.
+
+### `POST /admin/users/{id}/revoke-sessions`
+`204`. Ends every active session for the account.

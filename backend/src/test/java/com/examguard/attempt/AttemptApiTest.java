@@ -69,6 +69,7 @@ class AttemptApiTest extends ApiTestBase {
         assertThat(first.get("attemptId").asLong()).isEqualTo(second.get("attemptId").asLong());
         assertThat(first.get("sessionToken").asText()).isNotBlank();
         assertThat(first.get("collectorToken").asText()).isNotBlank();
+        assertThat(first.get("collectorToken").asText()).isNotEqualTo(first.get("sessionToken").asText());
         assertThat(first.get("answers")).hasSize(1);
         assertThat(first.get("serverNow").asText()).isNotBlank();
 
@@ -133,7 +134,7 @@ class AttemptApiTest extends ApiTestBase {
         question(exam, 1);
         JsonNode joined = join(exam.getCode(), "S-005");
         long attemptId = joined.get("attemptId").asLong();
-        String token = "Bearer " + joined.get("sessionToken").asText();
+        String token = "Bearer " + joined.get("collectorToken").asText();
         // Coverage is measured from startedAt to now; back-date the attempt so the short event
         // burst is unambiguously below the warning threshold instead of depending on the clock.
         Attempt attempt = attemptRepository.findById(attemptId).orElseThrow();
@@ -257,7 +258,7 @@ class AttemptApiTest extends ApiTestBase {
         User student = student();
         User otherStudent = student();
 
-        String studentToken = "Bearer " + jwtService.issueStudentToken(student);
+        String studentToken = "Bearer " + authSessionService.issueStudentToken(student).token();
         String joinedBody = mvc.perform(post("/api/student/attempts/join")
                         .header("Authorization", studentToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -276,7 +277,7 @@ class AttemptApiTest extends ApiTestBase {
                 .andExpect(jsonPath("$.attemptId").value(attemptId));
 
         mvc.perform(post("/api/student/attempts/join")
-                        .header("Authorization", "Bearer " + jwtService.issueStudentToken(otherStudent))
+                        .header("Authorization", "Bearer " + authSessionService.issueStudentToken(otherStudent).token())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(
                                 Map.of("examCode", exam.getCode(), "candidateCode", "S-013"))))

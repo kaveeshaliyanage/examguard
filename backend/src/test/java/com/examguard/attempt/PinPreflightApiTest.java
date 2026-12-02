@@ -192,6 +192,7 @@ class PinPreflightApiTest extends ApiTestBase {
 
         JsonNode issued = issuePin(owner, exam);
         assertThat(issued.get("recipients").asInt()).isEqualTo(2);
+        assertThat(issued.get("queued").asInt()).isZero();
         assertThat(issued.get("emailed").asInt()).isZero();
         assertThat(issued.get("failedRecipients")).isEmpty();
         assertThat(issued.get("sentAt").isNull()).isTrue();
@@ -209,7 +210,7 @@ class PinPreflightApiTest extends ApiTestBase {
         enroll(exam, student.getEmail());
         String pin = issuePin(owner, exam).get("pin").asText();
 
-        String token = "Bearer " + jwtService.issueStudentToken(student);
+        String token = "Bearer " + authSessionService.issueStudentToken(student).token();
         mvc.perform(post("/api/student/attempts/join")
                         .header("Authorization", token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -358,6 +359,44 @@ class PinPreflightApiTest extends ApiTestBase {
     }
 
     @Test
+    void manualSubmitAfterTheDeadlineUsesCanonicalExpiry() throws Exception {
+        User owner = staff(Role.LECTURER);
+        Exam exam = exam(owner, uniqueCode(), ExamStatus.OPEN);
+        question(exam, 1);
+
+        JsonNode joined = joined(exam.getCode(), "M-001", null);
+        long attemptId = joined.get("attemptId").asLong();
+        long questionId = joined.get("answers").get(0).get("questionId").asLong();
+        String token = "Bearer " + joined.get("sessionToken").asText();
+        saveAnswer(token, attemptId, questionId, "Saved before time expired", 1)
+                .andExpect(status().isOk());
+
+        Attempt attempt = attemptRepository.findById(attemptId).orElseThrow();
+        Instant past = Instant.now().minus(61, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.MICROS);
+        attempt.setStartedAt(past);
+        attempt.setActiveStartedAt(past);
+        attemptRepository.save(attempt);
+        Instant deadline = past.plus(60, ChronoUnit.MINUTES);
+
+        String body = mvc.perform(post("/api/attempts/" + attemptId + "/submit")
+                        .header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SUBMITTED"))
+                .andExpect(jsonPath("$.submittedAt").isNotEmpty())
+                .andExpect(jsonPath("$.late").value(false))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(body).get("attemptId").asLong()).isEqualTo(attemptId);
+        assertThat(Instant.parse(json.readTree(body).get("submittedAt").asText())).isEqualTo(deadline);
+
+        Attempt submitted = attemptRepository.findById(attemptId).orElseThrow();
+        assertThat(submitted.getStatus()).isEqualTo(AttemptStatus.SUBMITTED);
+        assertThat(submitted.isAutoSubmitted()).isTrue();
+        assertThat(submitted.getSubmittedAt()).isEqualTo(deadline);
+        assertThat(submitted.isLateSubmission()).isFalse();
+        assertThat(revisionRepository.countByAttemptId(attemptId)).isEqualTo(1);
+    }
+
+    @Test
     void examWithoutPreflightStartsTheClockAtJoin() throws Exception {
         User owner = staff(Role.LECTURER);
         Exam exam = exam(owner, uniqueCode(), ExamStatus.OPEN);
@@ -373,5 +412,55 @@ class PinPreflightApiTest extends ApiTestBase {
 
         saveAnswer(token, attemptId, joined.get("answers").get(0).get("questionId").asLong(),
                 "No wizard needed", 1).andExpect(status().isOk());
+    }
+
+    @Test
+    void shorteningTheExamAfterJoinDoesNotMoveARunningDeadline() throws Exception {
+        User owner = staff(Role.LECTURER);
+        Exam exam = exam(owner, uniqueCode(), ExamStatus.OPEN);
+        question(exam, 1);
+
+        JsonNode joined = joined(exam.getCode(), "S-001", null);
+        long attemptId = joined.get("attemptId").asLong();
+        String token = "Bearer " + joined.get("sessionToken").asText();
+        long questionId = joined.get("answers").get(0).get("questionId").asLong();
+
+        // The attempt has been running for 30 minutes of its 60 when the lecturer cuts the exam to 10.
+        Attempt running = attemptRepository.findById(attemptId).orElseThrow();
+        assertThat(running.getDurationMinutes()).isEqualTo(60);
+        Instant startedThirtyMinutesAgo = Instant.now().minus(30, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.MICROS);
+        running.setActiveStartedAt(startedThirtyMinutesAgo);
+        running.setStartedAt(startedThirtyMinutesAgo);
+        attemptRepository.save(running);
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/exams/" + exam.getId())
+                        .header("Authorization", bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(settingsPayload(exam, 10))))
+                .andExpect(status().isOk());
+        assertThat(examRepository.findById(exam.getId()).orElseThrow().getDurationMinutes()).isEqualTo(10);
+
+        saveAnswer(token, attemptId, questionId, "Still inside my original hour", 1).andExpect(status().isOk());
+        mvc.perform(get("/api/attempts/" + attemptId).header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.exam.durationMinutes").value(60));
+
+        // A candidate joining after the edit gets the new duration.
+        JsonNode later = joined(exam.getCode(), "S-002", null);
+        assertThat(attemptRepository.findById(later.get("attemptId").asLong()).orElseThrow().getDurationMinutes())
+                .isEqualTo(10);
+    }
+
+    private Map<String, Object> settingsPayload(Exam exam, int durationMinutes) {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("title", exam.getTitle());
+        payload.put("description", "");
+        payload.put("durationMinutes", durationMinutes);
+        payload.put("allowExtension", true);
+        payload.put("maxStrikes", 3);
+        payload.put("instructions", "");
+        payload.put("requiresPin", false);
+        payload.put("requiresPreflight", false);
+        payload.put("resourceRules", java.util.List.of());
+        return payload;
     }
 }

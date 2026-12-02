@@ -1,13 +1,14 @@
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Link from '@mui/material/Link';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link as RouterLink, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../AuthProvider';
 import { ApiError } from '../../api/client';
 
@@ -77,6 +78,9 @@ export function LoginPage() {
           <Button type="submit" variant="contained" disabled={busy} size="large">
             {busy ? 'Signing in…' : 'Sign in'}
           </Button>
+          <Link component={RouterLink} to="/forgot-password" variant="body2" sx={{ alignSelf: 'center' }}>
+            Forgot password?
+          </Link>
           <Typography variant="caption" color="text.secondary">
             Demo accounts: lecturer@examguard.local / Lecturer123! · reviewer@examguard.local /
             Reviewer123! · admin@examguard.local / Admin123!
