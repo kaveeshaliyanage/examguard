@@ -363,12 +363,6 @@ export function AttemptEditor({
             </Alert>
           ) : null}
 
-          {state.status === 'EXPIRED' ? (
-            <Alert severity="warning">
-              The allotted time has ended. Autosave is off; submit now to send the answers already saved.
-            </Alert>
-          ) : null}
-
           {integrityError ? (
             <Alert severity="warning" onClose={() => setIntegrityError(null)}>
               {integrityError}
@@ -436,7 +430,7 @@ export function AttemptEditor({
                 <QuestionRenderer
                   question={activeQuestion}
                   value={currentValue}
-                  disabled={submitting || state.status === 'EXPIRED'}
+                  disabled={submitting || state.status !== 'IN_PROGRESS'}
                   onChange={(value) =>
                     autosave.setAnswer(activeQuestion.id, value.text, value.selectedOptions)
                   }

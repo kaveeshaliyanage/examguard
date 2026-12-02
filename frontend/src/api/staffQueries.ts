@@ -21,6 +21,7 @@ import type {
   AttemptSummary,
   PermissionLevel,
   PermissionView,
+  PinDeliverySummary,
   PriorityBand,
   RosterEntry,
   UpdateExamInput,
@@ -33,6 +34,24 @@ function staffToken(): string | null {
 
 function staffRequest<T>(path: string, options: Parameters<typeof request>[1] = {}): Promise<T> {
   return request<T>(path, { ...options, token: staffToken(), scope: 'staff' });
+}
+
+function isPinDeliverySummary(value: unknown): value is PinDeliverySummary {
+  return (
+    isRecord(value) &&
+    typeof value.pending === 'number' &&
+    typeof value.sent === 'number' &&
+    typeof value.failed === 'number' &&
+    typeof value.deadLetter === 'number' &&
+    isArrayOf(value.deliveries, (item) =>
+      isRecord(item) &&
+      typeof item.id === 'number' &&
+      typeof item.recipient === 'string' &&
+      typeof item.status === 'string' &&
+      typeof item.attempts === 'number' &&
+      typeof item.createdAt === 'string',
+    )
+  );
 }
 
 export function useExams() {
@@ -83,10 +102,42 @@ export function useIssueExamPin(examId: number) {
     mutationFn: () =>
       staffRequest<ExamPinResult>(`/exams/${examId}/pin`, {
         method: 'POST',
-        validate: (value) => isRecord(value) && typeof value.pin === 'string',
+        validate: (value) =>
+          isRecord(value) && typeof value.pin === 'string' && typeof value.queued === 'number',
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['exam', examId] });
+      void queryClient.invalidateQueries({ queryKey: ['exam', examId, 'pin-deliveries'] });
+    },
+  });
+}
+
+export function usePinDeliveries(examId: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ['exam', examId, 'pin-deliveries'],
+    enabled,
+    queryFn: () =>
+      staffRequest<PinDeliverySummary>(`/exams/${examId}/pin/deliveries`, {
+        validate: isPinDeliverySummary,
+      }),
+    refetchInterval: (query) =>
+      query.state.data && (query.state.data.pending > 0 || query.state.data.failed > 0)
+        ? 5_000
+        : false,
+  });
+}
+
+export function useRetryPinDelivery(examId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (eventId: number) =>
+      staffRequest<PinDeliverySummary>(
+        `/exams/${examId}/pin/deliveries/${eventId}/retry`,
+        { method: 'POST', validate: isPinDeliverySummary },
+      ),
+    onSuccess: (summary) => {
+      queryClient.setQueryData(['exam', examId, 'pin-deliveries'], summary);
+      void queryClient.invalidateQueries({ queryKey: ['exam', examId], exact: true });
     },
   });
 }
@@ -288,6 +339,49 @@ export function useRemoveRosterEntry(examId: number) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['exam', examId, 'roster'] });
       void queryClient.invalidateQueries({ queryKey: ['exam', examId] });
+    },
+  });
+}
+
+export function useEraseExam(examId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (confirmCode: string) =>
+      staffRequest<{ examCode: string; deleted: Record<string, number> }>(`/exams/${examId}/erase`, {
+        method: 'POST',
+        body: { confirmCode },
+        validate: (value) => isRecord(value) && typeof value.examCode === 'string',
+      }),
+    onSuccess: () => {
+      queryClient.removeQueries({ queryKey: ['exam', examId] });
+      void queryClient.invalidateQueries({ queryKey: ['exams'] });
+    },
+  });
+}
+
+export function useDeleteAttemptPhoto(examId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (attemptId: number) =>
+      staffRequest<void>(`/exams/${examId}/attempts/${attemptId}/photo`, { method: 'DELETE' }),
+    onSuccess: (_, attemptId) => {
+      void queryClient.invalidateQueries({ queryKey: ['exam', examId, 'attempts'] });
+      void queryClient.invalidateQueries({ queryKey: ['exam', examId, 'attempt', attemptId, 'preflight'] });
+    },
+  });
+}
+
+export function useDeleteExamPhotos(examId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      staffRequest<{ deleted: number }>(`/exams/${examId}/photos`, {
+        method: 'DELETE',
+        validate: (value) => isRecord(value) && typeof value.deleted === 'number',
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['exam', examId, 'attempts'] });
+      void queryClient.invalidateQueries({ queryKey: ['exam', examId, 'attempt'] });
     },
   });
 }

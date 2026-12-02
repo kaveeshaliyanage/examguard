@@ -73,6 +73,20 @@ const rows: GradingRow[] = [
 ];
 
 describe('GradingTab', () => {
+  it('keeps grading controls read-only without review permission', async () => {
+    server.use(http.get('/api/exams/11/grading', () => HttpResponse.json(rows)));
+
+    renderRoute(<GradingTab exam={exam} canReview={false} canManageGrades={false} />, {
+      path: '/exams/:examId',
+      initialEntry: '/exams/11',
+    });
+
+    expect(await screen.findByLabelText('Score for question 101')).toBeDisabled();
+    screen.getAllByLabelText('Feedback for the candidate').forEach((field) => expect(field).toBeDisabled());
+    expect(screen.getAllByRole('button', { name: 'Save score' })[0]).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Release results' })).not.toBeInTheDocument();
+  });
+
   it('saves a manual score for an essay answer', async () => {
     const user = userEvent.setup();
     const gradeBodies: unknown[] = [];
@@ -93,11 +107,11 @@ describe('GradingTab', () => {
       }),
     );
 
-    renderRoute(<GradingTab exam={exam} canReview />, { path: '/exams/:examId', initialEntry: '/exams/11' });
+    renderRoute(<GradingTab exam={exam} canReview canManageGrades={false} />, { path: '/exams/:examId', initialEntry: '/exams/11' });
 
     expect(await screen.findByText(/1 answer still need a score/)).toBeInTheDocument();
     expect(screen.getByText(/Mentions doubling/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Release results' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Release results' })).not.toBeInTheDocument();
 
     await user.type(screen.getByLabelText('Score for question 101'), '8');
     await user.click(screen.getAllByRole('button', { name: 'Save score' })[0]!);
@@ -125,7 +139,7 @@ describe('GradingTab', () => {
       ),
     );
 
-    renderRoute(<GradingTab exam={exam} canReview />, { path: '/exams/:examId', initialEntry: '/exams/11' });
+    renderRoute(<GradingTab exam={exam} canReview canManageGrades={false} />, { path: '/exams/:examId', initialEntry: '/exams/11' });
 
     expect(await screen.findByText(/Candidate 1 of 2/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Previous candidate' })).toBeDisabled();
@@ -188,7 +202,7 @@ describe('GradingTab', () => {
       }),
     );
 
-    renderRoute(<GradingTab exam={exam} canReview />, { path: '/exams/:examId', initialEntry: '/exams/11' });
+    renderRoute(<GradingTab exam={exam} canReview canManageGrades />, { path: '/exams/:examId', initialEntry: '/exams/11' });
 
     expect(await screen.findByText('Submitted code')).toBeInTheDocument();
     expect(screen.getByText(/1 of 2 passed/)).toBeInTheDocument();

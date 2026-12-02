@@ -41,8 +41,8 @@ function validate(
   if (!header.title.trim()) {
     return 'Title is required.';
   }
-  if (!Number.isInteger(header.durationMinutes) || header.durationMinutes < 5 || header.durationMinutes > 480) {
-    return 'Duration must be between 5 and 480 minutes.';
+  if (!Number.isInteger(header.durationMinutes) || header.durationMinutes < 5 || header.durationMinutes > 600) {
+    return 'Duration must be between 5 and 600 minutes.';
   }
   if (!Number.isInteger(header.maxStrikes) || header.maxStrikes < 1 || header.maxStrikes > 10) {
     return 'Focus-loss limit must be between 1 and 10.';
@@ -163,7 +163,7 @@ export function CreateExamPage() {
                 }
                 required
                 sx={{ width: { xs: '100%', sm: 180 } }}
-                inputProps={{ min: 5, max: 480 }}
+                inputProps={{ min: 5, max: 600 }}
               />
             </Stack>
             <TextField

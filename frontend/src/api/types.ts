@@ -1,6 +1,6 @@
 export type Role = 'ADMIN' | 'LECTURER' | 'REVIEWER';
 export type ExamStatus = 'DRAFT' | 'OPEN' | 'CLOSED' | 'ANALYSED';
-export type AttemptStatus = 'IN_PROGRESS' | 'SUBMITTED' | 'TERMINATED' | 'EXPIRED';
+export type AttemptStatus = 'IN_PROGRESS' | 'SUBMITTED' | 'TERMINATED';
 export type QuestionType =
   | 'SINGLE_CHOICE'
   | 'MULTI_CHOICE'
@@ -48,6 +48,29 @@ export interface User {
   email: string;
   displayName: string;
   role: Role;
+}
+
+/** Every account role, including students; staff-only screens use `Role`. */
+export type AccountRole = Role | 'STUDENT';
+
+export interface AdminUser {
+  id: number;
+  email: string;
+  displayName: string;
+  role: AccountRole;
+  enabled: boolean;
+  createdAt: string;
+  lastLoginAt: string | null;
+  passwordChangedAt: string | null;
+  disabledAt: string | null;
+  emailVerifiedAt: string | null;
+}
+
+export interface CreateUserInput {
+  email: string;
+  displayName: string;
+  password: string;
+  role: AccountRole;
 }
 
 export interface LoginResponse {
@@ -474,7 +497,31 @@ export interface AttemptPreflight {
   completedAt: string;
   photoTakenAt: string | null;
   photoDataUrl: string | null;
+  /** When the encrypted photo is deleted automatically; null when no photo is stored. */
+  photoExpiresAt: string | null;
   checks: Record<string, unknown> | null;
+}
+
+export type PinDeliveryStatus = 'PENDING' | 'SENT' | 'FAILED' | 'DEAD_LETTER';
+
+export interface PinDelivery {
+  id: number;
+  recipient: string;
+  status: PinDeliveryStatus;
+  attempts: number;
+  nextAttemptAt: string | null;
+  lastAttemptAt: string | null;
+  completedAt: string | null;
+  errorCode: string | null;
+  createdAt: string;
+}
+
+export interface PinDeliverySummary {
+  pending: number;
+  sent: number;
+  failed: number;
+  deadLetter: number;
+  deliveries: PinDelivery[];
 }
 
 export interface ExamPinResult {
@@ -486,6 +533,7 @@ export interface ExamPinResult {
   sentAt: string | null;
   requiresPin: boolean;
   mailConfigured: boolean;
+  queued: number;
 }
 
 export interface IntegritySignalResponse {

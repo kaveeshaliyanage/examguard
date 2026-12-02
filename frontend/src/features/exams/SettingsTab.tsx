@@ -11,6 +11,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import RefreshIcon from '@mui/icons-material/Refresh';
 import { useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { ApiError } from '../../api/client';
@@ -18,23 +19,54 @@ import {
   useAddPermission,
   useAddRosterEntry,
   useIssueExamPin,
+  usePinDeliveries,
   useRemovePermission,
   useRemoveRosterEntry,
+  useRetryPinDelivery,
   useRoster,
   useUpdateStatus,
 } from '../../api/staffQueries';
-import type { ExamDetail, ExamPinResult, PermissionLevel } from '../../api/types';
+import type {
+  ExamDetail,
+  ExamPinResult,
+  PermissionLevel,
+  PinDelivery,
+} from '../../api/types';
 import { LoadingBlock } from '../../components/LoadingBlock';
 import { StatusChip } from '../../components/StatusChip';
 import { useToast } from '../../components/ToastProvider';
 import { formatDateTime, humanize } from '../../lib/format';
 import { ExamSettingsForm } from './ExamSettingsForm';
+import { EraseExamCard } from './EraseExamCard';
+import { IdentityPhotoPrivacyCard } from './IdentityPhotoPrivacyCard';
 
 const levels: PermissionLevel[] = ['OWNER', 'REVIEWER', 'VIEWER'];
 
 interface SettingsTabProps {
   exam: ExamDetail;
   canManage: boolean;
+}
+
+function deliveryMessage(delivery: PinDelivery): string {
+  if (delivery.status === 'SENT') {
+    return delivery.completedAt
+      ? `Accepted by the mail server ${formatDateTime(delivery.completedAt)}.`
+      : 'Accepted by the mail server.';
+  }
+  if (delivery.status === 'FAILED') {
+    const error = delivery.errorCode ? ` · ${delivery.errorCode}` : '';
+    return delivery.nextAttemptAt
+      ? `Automatic retry ${formatDateTime(delivery.nextAttemptAt)}${error}`
+      : `Automatic retry pending${error}`;
+  }
+  if (delivery.status === 'DEAD_LETTER') {
+    return delivery.errorCode === 'SUPERSEDED'
+      ? 'Superseded by a newer PIN. Issue a new PIN to send another email.'
+      : 'Retry budget exhausted. Issue a new PIN to send another email.';
+  }
+  return delivery.attempts === 0
+    ? 'Queued for background delivery.'
+    : `Delivery in progress or awaiting recovery · ${delivery.attempts} attempt(s).`;
 }
 
 export function SettingsTab({ exam, canManage }: SettingsTabProps) {
@@ -46,24 +78,44 @@ export function SettingsTab({ exam, canManage }: SettingsTabProps) {
   const addRosterEntry = useAddRosterEntry(exam.id);
   const removeRosterEntry = useRemoveRosterEntry(exam.id);
   const issuePin = useIssueExamPin(exam.id);
+  const retryPinDelivery = useRetryPinDelivery(exam.id);
   const [email, setEmail] = useState('');
   const [level, setLevel] = useState<PermissionLevel>('REVIEWER');
   const [rosterEmail, setRosterEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pinResult, setPinResult] = useState<ExamPinResult | null>(null);
   const [pinError, setPinError] = useState<string | null>(null);
+  const [deliveryError, setDeliveryError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const pinDeliveries = usePinDeliveries(
+    exam.id,
+    canManage && (exam.pinConfigured || pinResult !== null),
+  );
 
   const issueAccessPin = () => {
     setPinError(null);
+    setDeliveryError(null);
     setCopied(false);
     issuePin.mutate(undefined, {
       onSuccess: (result) => {
         setPinResult(result);
-        showToast('A new PIN has been issued.', { severity: 'success' });
+        showToast('A new PIN has been issued and email delivery has been queued.', {
+          severity: 'success',
+        });
       },
       onError: (caught) =>
         setPinError(caught instanceof ApiError ? caught.message : 'Could not issue the PIN.'),
+    });
+  };
+
+  const retryDelivery = (eventId: number) => {
+    setDeliveryError(null);
+    retryPinDelivery.mutate(eventId, {
+      onSuccess: () => showToast('Delivery queued for retry.', { severity: 'success' }),
+      onError: (caught) =>
+        setDeliveryError(
+          caught instanceof ApiError ? caught.message : 'Could not retry this delivery.',
+        ),
     });
   };
 
@@ -129,6 +181,9 @@ export function SettingsTab({ exam, canManage }: SettingsTabProps) {
   };
 
   const enrolled = roster.data ?? [];
+  const pinIssuedAt = exam.pinIssuedAt ?? pinResult?.issuedAt ?? null;
+  const pinSentAt = exam.pinSentAt ?? pinResult?.sentAt ?? null;
+  const deliverySummary = pinDeliveries.data;
 
   return (
     <Stack spacing={3}>
@@ -208,7 +263,8 @@ export function SettingsTab({ exam, canManage }: SettingsTabProps) {
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
           Candidates sign in with their email and password, then need this six-digit PIN to open a new
-          attempt. Issuing a new PIN replaces the previous one and emails the roster.
+          attempt. Issuing a new PIN replaces the previous one and queues encrypted email jobs for the
+          roster. Delivery runs in the background and can be retried safely.
         </Typography>
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 1.5 }}>
           <Chip
@@ -227,10 +283,12 @@ export function SettingsTab({ exam, canManage }: SettingsTabProps) {
             <Chip size="small" variant="outlined" label="Pre-exam checks required" />
           ) : null}
         </Stack>
-        {exam.pinIssuedAt ? (
+        {pinIssuedAt ? (
           <Typography variant="body2" color="text.secondary">
-            Issued {formatDateTime(exam.pinIssuedAt)}
-            {exam.pinSentAt ? ` · emailed ${formatDateTime(exam.pinSentAt)}` : ' · not emailed (no mail server or roster)'}
+            Issued {formatDateTime(pinIssuedAt)}
+            {pinSentAt
+              ? ` · all current deliveries accepted ${formatDateTime(pinSentAt)}`
+              : ' · delivery status below'}
           </Typography>
         ) : null}
         {pinError ? <Alert severity="error" sx={{ mt: 1.5 }}>{pinError}</Alert> : null}
@@ -248,15 +306,101 @@ export function SettingsTab({ exam, canManage }: SettingsTabProps) {
                 {copied ? 'Copied' : 'Copy PIN'}
               </Button>
               <Typography variant="caption" color="text.secondary">
-                {pinResult.mailConfigured
-                  ? `Emailed to ${pinResult.emailed} of ${pinResult.recipients} roster addresses.`
-                  : 'Email is not configured on this server, so share the PIN directly.'}
-                {pinResult.failedRecipients.length > 0
-                  ? ` Failed: ${pinResult.failedRecipients.join(', ')}.`
-                  : ''}
+                {pinResult.queued > 0
+                  ? `Queued ${pinResult.queued} of ${pinResult.recipients} roster email(s) for background delivery.`
+                  : !pinResult.mailConfigured
+                    ? 'Email is not configured on this server, so share the PIN directly.'
+                    : 'No roster email jobs were queued, so share the PIN directly.'}
               </Typography>
             </Stack>
           </Alert>
+        ) : null}
+        {canManage && (exam.pinConfigured || pinResult) ? (
+          <Box sx={{ mt: 2 }}>
+            <Typography variant="subtitle2" gutterBottom>
+              Email delivery
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              Mail-server acceptance does not confirm inbox delivery. Pending and failed jobs retry
+              automatically; dead-lettered or superseded jobs require a new PIN.
+            </Typography>
+            {deliveryError ? (
+              <Alert severity="error" sx={{ mt: 1.5 }}>
+                {deliveryError}
+              </Alert>
+            ) : null}
+            {pinDeliveries.isLoading ? <LoadingBlock rows={2} /> : null}
+            {pinDeliveries.isError ? (
+              <Alert severity="error" sx={{ mt: 1.5 }}>
+                {pinDeliveries.error.message}
+              </Alert>
+            ) : null}
+            {deliverySummary ? (
+              <Stack spacing={1.5} sx={{ mt: 1.5 }}>
+                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                  <Chip size="small" label={`Pending: ${deliverySummary.pending}`} />
+                  <Chip size="small" color="success" label={`Sent: ${deliverySummary.sent}`} />
+                  <Chip size="small" color="warning" label={`Failed: ${deliverySummary.failed}`} />
+                  <Chip size="small" color="error" label={`Dead letter: ${deliverySummary.deadLetter}`} />
+                </Stack>
+                {deliverySummary.deliveries.length === 0 ? (
+                  <Typography variant="body2" color="text.secondary">
+                    No email deliveries for the current PIN. Share it directly if email is disabled or
+                    the roster is empty.
+                  </Typography>
+                ) : null}
+                {deliverySummary.deliveries.map((delivery) => (
+                  <Stack
+                    key={delivery.id}
+                    spacing={0.5}
+                    sx={{ borderTop: 1, borderColor: 'divider', pt: 1 }}
+                  >
+                    <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                      <Typography variant="body2" sx={{ flexGrow: 1, minWidth: 180 }}>
+                        {delivery.recipient}
+                      </Typography>
+                      <Chip
+                        size="small"
+                        color={
+                          delivery.status === 'SENT'
+                            ? 'success'
+                            : delivery.status === 'FAILED'
+                              ? 'warning'
+                              : delivery.status === 'DEAD_LETTER'
+                                ? 'error'
+                                : 'default'
+                        }
+                        label={
+                          delivery.status === 'PENDING'
+                            ? 'Queued / sending'
+                            : delivery.status === 'DEAD_LETTER'
+                              ? 'Dead letter'
+                              : delivery.status === 'FAILED'
+                                ? 'Retrying'
+                                : 'Sent'
+                        }
+                      />
+                      {delivery.status === 'FAILED' ? (
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          startIcon={<RefreshIcon />}
+                          aria-label={`Retry email to ${delivery.recipient}`}
+                          onClick={() => retryDelivery(delivery.id)}
+                          disabled={retryPinDelivery.isPending}
+                        >
+                          {retryPinDelivery.isPending ? 'Retrying…' : 'Retry'}
+                        </Button>
+                      ) : null}
+                    </Stack>
+                    <Typography variant="caption" color="text.secondary">
+                      {deliveryMessage(delivery)}
+                    </Typography>
+                  </Stack>
+                ))}
+              </Stack>
+            ) : null}
+          </Box>
         ) : null}
         {canManage ? (
           <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1.5 }}>
@@ -265,11 +409,11 @@ export function SettingsTab({ exam, canManage }: SettingsTabProps) {
               onClick={issueAccessPin}
               disabled={issuePin.isPending}
             >
-              {issuePin.isPending ? 'Issuing…' : exam.pinConfigured ? 'Issue a new PIN' : 'Issue PIN and email roster'}
+              {issuePin.isPending ? 'Issuing…' : exam.pinConfigured ? 'Issue a new PIN' : 'Issue PIN'}
             </Button>
             {(!roster.data || roster.data.length === 0) ? (
               <Typography variant="caption" color="text.secondary">
-                No roster yet: nobody will be emailed, so share the PIN directly.
+                No roster yet: no email will be queued, so share the PIN directly.
               </Typography>
             ) : null}
           </Stack>
@@ -406,6 +550,8 @@ export function SettingsTab({ exam, canManage }: SettingsTabProps) {
         </Stack>
       </Paper>
 
+      <IdentityPhotoPrivacyCard examId={exam.id} canManage={canManage} />
+
       <Paper variant="outlined" sx={{ p: 3 }}>
         <Typography variant="h6" gutterBottom>
           Audit trail
@@ -418,6 +564,8 @@ export function SettingsTab({ exam, canManage }: SettingsTabProps) {
         </Button>
         <Chip size="small" variant="outlined" sx={{ ml: 1 }} label={`${exam.enrollmentCount} enrolled`} />
       </Paper>
+
+      {canManage ? <EraseExamCard exam={exam} /> : null}
     </Stack>
   );
 }

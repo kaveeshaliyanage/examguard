@@ -256,7 +256,7 @@ describe('accessibility smoke checks', () => {
     signInStaff('LECTURER');
     server.use(http.get('/api/exams/11/grading', () => HttpResponse.json(gradingRows)));
 
-    const { container } = renderRoute(<GradingTab exam={exam} canReview />, {
+    const { container } = renderRoute(<GradingTab exam={exam} canReview canManageGrades />, {
       path: '/exams/:examId',
       initialEntry: '/exams/11',
     });

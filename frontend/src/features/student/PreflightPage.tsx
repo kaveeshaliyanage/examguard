@@ -200,7 +200,7 @@ export function PreflightPage() {
     const timeout = window.setTimeout(() => controller.abort(), 8000);
     const startedAt = performance.now();
     try {
-      const response = await fetch(`${API_BASE}/health`, {
+      const response = await fetch(`${API_BASE}/ready`, {
         cache: 'no-store',
         signal: controller.signal,
       });
@@ -214,7 +214,7 @@ export function PreflightPage() {
       setConnectionError(
         navigator.onLine === false
           ? 'This device reports no internet connection. Reconnect to Wi-Fi or mobile data.'
-          : 'The exam server could not be reached. Check your connection, then retry.',
+          : 'The exam server or a required service could not be reached. Check your connection, then retry.',
       );
       setChecks((current) => ({ ...current, connection: false }));
     } finally {

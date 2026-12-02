@@ -141,8 +141,8 @@ export function ExamSettingsForm({ exam, canManage }: ExamSettingsFormProps) {
       <Stack spacing={2}>
         <Typography variant="h6">Exam settings</Typography>
         <Typography variant="body2" color="text.secondary">
-          The exam code is the join key and stays fixed. Changes are audited and apply to new
-          submissions; an attempt already under way keeps running.
+          The exam code is the join key and stays fixed. Changes are audited. Each attempt keeps the
+          duration it started with, so a new duration applies only to candidates who join afterwards.
         </Typography>
         {error ? <Alert severity="error">{error}</Alert> : null}
 
@@ -174,7 +174,7 @@ export function ExamSettingsForm({ exam, canManage }: ExamSettingsFormProps) {
             disabled={!canManage}
             sx={{ width: { xs: '100%', sm: 200 } }}
             inputProps={{ min: 5, max: 600 }}
-            helperText="Lateness is judged against this duration when a candidate submits."
+            helperText="Applies to new attempts; attempts already started keep their duration."
           />
           <TextField
             label="Focus-loss limit (strikes)"

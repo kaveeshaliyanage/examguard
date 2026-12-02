@@ -9,11 +9,13 @@ import Divider from '@mui/material/Divider';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useMemo, useState } from 'react';
-import { useExamAttempts, useAttemptPreflight } from '../../api/staffQueries';
+import { ApiError } from '../../api/client';
+import { useDeleteAttemptPhoto, useExamAttempts, useAttemptPreflight } from '../../api/staffQueries';
 import type { AttemptSummary } from '../../api/types';
 import { DataTable } from '../../components/DataTable';
 import type { DataTableColumn } from '../../components/DataTable';
 import { StatusChip } from '../../components/StatusChip';
+import { useToast } from '../../components/ToastProvider';
 import { formatDateTime, formatPercent, humanize } from '../../lib/format';
 import { useTableUrlState } from '../../lib/tableState';
 
@@ -41,8 +43,11 @@ function checkEntries(checks: Record<string, unknown> | null): Array<[string, st
   return Object.entries(checks).map(([key, value]) => [key, typeof value === 'object' ? JSON.stringify(value) : String(value)]);
 }
 
-export function AttemptsTab({ examId }: { examId: number }) {
+export function AttemptsTab({ examId, canManage = false }: { examId: number; canManage?: boolean }) {
   const attempts = useExamAttempts(examId);
+  const deletePhoto = useDeleteAttemptPhoto(examId);
+  const { showToast } = useToast();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [tableState, setTableState] = useTableUrlState(tableOptions);
   const [photoAttempt, setPhotoAttempt] = useState<AttemptSummary | null>(null);
   const preflight = useAttemptPreflight(examId, photoAttempt?.attemptId ?? null);
@@ -162,7 +167,15 @@ export function AttemptsTab({ examId }: { examId: number }) {
         state={tableState}
         onStateChange={setTableState}
       />
-      <Dialog open={photoAttempt !== null} onClose={() => setPhotoAttempt(null)} fullWidth maxWidth="sm">
+      <Dialog
+        open={photoAttempt !== null}
+        onClose={() => {
+          setPhotoAttempt(null);
+          setConfirmDelete(false);
+        }}
+        fullWidth
+        maxWidth="sm"
+      >
         <DialogTitle>
           Identity photo · {photoAttempt?.candidateCode}
         </DialogTitle>
@@ -186,6 +199,52 @@ export function AttemptsTab({ examId }: { examId: number }) {
                   ? ` · photo taken ${formatDateTime(preflight.data.photoTakenAt)}`
                   : ''}
               </Typography>
+              {preflight.data.photoDataUrl && preflight.data.photoExpiresAt ? (
+                <Typography variant="body2" color="text.secondary">
+                  Stored encrypted. Deleted automatically on {formatDateTime(preflight.data.photoExpiresAt)}.
+                </Typography>
+              ) : null}
+              {canManage && preflight.data.photoDataUrl && photoAttempt ? (
+                confirmDelete ? (
+                  <Alert
+                    severity="warning"
+                    action={
+                      <Stack direction="row" spacing={1}>
+                        <Button color="inherit" size="small" onClick={() => setConfirmDelete(false)}>
+                          Keep
+                        </Button>
+                        <Button
+                          color="inherit"
+                          size="small"
+                          disabled={deletePhoto.isPending}
+                          onClick={() =>
+                            deletePhoto.mutate(photoAttempt.attemptId, {
+                              onSuccess: () => {
+                                setConfirmDelete(false);
+                                showToast('Identity photo deleted.', { severity: 'success' });
+                              },
+                              onError: (caught) =>
+                                showToast(caught instanceof ApiError ? caught.message : 'The photo could not be deleted.', {
+                                  severity: 'error',
+                                }),
+                            })
+                          }
+                        >
+                          Delete
+                        </Button>
+                      </Stack>
+                    }
+                  >
+                    Delete this photo permanently? The check results stay.
+                  </Alert>
+                ) : (
+                  <Box>
+                    <Button color="warning" variant="outlined" size="small" onClick={() => setConfirmDelete(true)}>
+                      Delete photo
+                    </Button>
+                  </Box>
+                )
+              ) : null}
               <Divider />
               <Stack spacing={0.5}>
                 {checks.length === 0 ? (

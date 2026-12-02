@@ -23,6 +23,8 @@ import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettin
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined';
 import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined';
 import LogoutIcon from '@mui/icons-material/Logout';
+import ManageAccountsOutlinedIcon from '@mui/icons-material/ManageAccountsOutlined';
+import PeopleOutlineIcon from '@mui/icons-material/PeopleOutline';
 import MenuIcon from '@mui/icons-material/Menu';
 import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined';
 import { useEffect, useState } from 'react';
@@ -66,6 +68,12 @@ function staffNav(role: string | undefined): NavItem[] {
       label: 'Administration',
       to: '/admin',
       icon: <AdminPanelSettingsOutlinedIcon fontSize="small" />,
+      exact: true,
+    });
+    items.push({
+      label: 'Users',
+      to: '/admin/users',
+      icon: <PeopleOutlineIcon fontSize="small" />,
       exact: true,
     });
   }
@@ -250,6 +258,18 @@ export function AppShell({ children, breadcrumb, actions, area = 'staff', maxWid
               </Typography>
             </Box>
             <Divider />
+            {(isStudent ? studentSession : staffSession) ? (
+              <MenuItem
+                component={RouterLink}
+                to={isStudent ? '/student/account' : '/account'}
+                onClick={() => setAnchor(null)}
+              >
+                <ListItemIcon sx={{ minWidth: 32 }}>
+                  <ManageAccountsOutlinedIcon fontSize="small" />
+                </ListItemIcon>
+                Account settings
+              </MenuItem>
+            ) : null}
             <MenuItem onClick={handleSignOut}>
               <ListItemIcon sx={{ minWidth: 32 }}>
                 <LogoutIcon fontSize="small" />
