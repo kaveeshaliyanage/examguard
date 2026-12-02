@@ -179,13 +179,13 @@ class ReportApiTest extends ApiTestBase {
     }
 
     private String attemptToken(Fixture fixture) {
-        Attempt stub = new Attempt();
-        stub.setId(fixture.attempt().getId());
-        stub.setExam(fixture.exam());
+        Attempt tokenAttempt = new Attempt();
+        tokenAttempt.setId(fixture.attempt().getId());
+        tokenAttempt.setExam(fixture.exam());
         Candidate candidate = new Candidate();
         candidate.setCode(fixture.candidateCode());
-        stub.setCandidate(candidate);
-        return "Bearer " + jwtService.issueAttemptToken(stub);
+        tokenAttempt.setCandidate(candidate);
+        return "Bearer " + authSessionService.issueAttemptToken(tokenAttempt).token();
     }
 
     private static String magic(MvcResult result) throws Exception {

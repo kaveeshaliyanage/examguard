@@ -1,0 +1,23 @@
+CREATE TABLE outbox_event (
+    id                  BIGINT       NOT NULL AUTO_INCREMENT,
+    aggregate_type      VARCHAR(64)  NOT NULL,
+    aggregate_id        BIGINT       NOT NULL,
+    event_type          VARCHAR(64)  NOT NULL,
+    idempotency_key     VARCHAR(64)  NOT NULL,
+    recipient           VARCHAR(320) NULL,
+    payload_ciphertext  LONGBLOB     NULL,
+    key_id              VARCHAR(64)  NULL,
+    status              VARCHAR(32)  NOT NULL,
+    attempt_count       INT          NOT NULL DEFAULT 0,
+    next_attempt_at     DATETIME(6)  NULL,
+    last_attempt_at     DATETIME(6)  NULL,
+    completed_at        DATETIME(6)  NULL,
+    claimed_by          VARCHAR(64)  NULL,
+    error_code          VARCHAR(64)  NULL,
+    created_at          DATETIME(6)  NOT NULL,
+    updated_at          DATETIME(6)  NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_outbox_idempotency (idempotency_key),
+    KEY idx_outbox_status_next (status, next_attempt_at),
+    KEY idx_outbox_aggregate (aggregate_type, aggregate_id, event_type, created_at)
+) ENGINE = InnoDB;

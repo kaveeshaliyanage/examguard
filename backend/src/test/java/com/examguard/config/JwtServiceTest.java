@@ -26,8 +26,11 @@ class JwtServiceTest {
         user.setDisplayName("Demo Lecturer");
         user.setRole(Role.LECTURER);
 
-        Claims claims = service.parse(service.issueStaffToken(user));
+        Claims claims = service.parse(service.issueStaffToken(user).token());
 
+        assertThat(claims.getId()).isNotBlank();
+        assertThat(claims.get("tokenType", String.class)).isEqualTo("STAFF");
+        assertThat(claims.get("ver", Integer.class)).isZero();
         assertThat(claims.getSubject()).isEqualTo("42");
         assertThat(claims.get("role", String.class)).isEqualTo("LECTURER");
         assertThat(claims.get("name", String.class)).isEqualTo("Demo Lecturer");
@@ -45,13 +48,38 @@ class JwtServiceTest {
         attempt.setExam(exam);
         attempt.setCandidate(candidate);
 
-        Claims claims = service.parse(service.issueAttemptToken(attempt));
+        Claims claims = service.parse(service.issueAttemptToken(attempt).token());
 
+        assertThat(claims.getId()).isNotBlank();
+        assertThat(claims.get("tokenType", String.class)).isEqualTo("ATTEMPT");
         assertThat(claims.getSubject()).isEqualTo("99");
         assertThat(claims.get("role", String.class)).isEqualTo("STUDENT");
+        assertThat(claims.get("scope", String.class)).isEqualTo("ATTEMPT");
         assertThat(claims.get("attemptId", Number.class).longValue()).isEqualTo(99L);
         assertThat(claims.get("examId", Number.class).longValue()).isEqualTo(7L);
         assertThat(claims.get("candidateCode", String.class)).isEqualTo("C004");
+    }
+
+    @Test
+    void collectorTokenCarriesOnlyTheCollectorCapability() {
+        Exam exam = new Exam();
+        ReflectionTestUtils.setField(exam, "id", 7L);
+        Candidate candidate = new Candidate();
+        candidate.setCode("C004");
+        Attempt attempt = new Attempt();
+        ReflectionTestUtils.setField(attempt, "id", 99L);
+        attempt.setExam(exam);
+        attempt.setCandidate(candidate);
+
+        Claims claims = service.parse(service.issueCollectorToken(attempt).token());
+
+        assertThat(claims.get("tokenType", String.class)).isEqualTo("COLLECTOR");
+        assertThat(claims.getSubject()).isEqualTo("99");
+        assertThat(claims.get("scope", String.class)).isEqualTo("COLLECTOR");
+        assertThat(claims.get("attemptId", Number.class).longValue()).isEqualTo(99L);
+        assertThat(claims.get("examId", Number.class).longValue()).isEqualTo(7L);
+        assertThat(service.issueAttemptToken(attempt).token())
+                .isNotEqualTo(service.issueCollectorToken(attempt).token());
     }
 
     @Test
@@ -75,7 +103,7 @@ class JwtServiceTest {
         user.setDisplayName("Admin");
         user.setRole(Role.ADMIN);
 
-        String token = service.issueStaffToken(user);
+        String token = service.issueStaffToken(user).token();
         String tampered = token.substring(0, token.length() - 2) + "xx";
 
         assertThatThrownBy(() -> service.parse(tampered))

@@ -1,12 +1,13 @@
 package com.examguard.service;
 
-import com.examguard.config.JwtService;
+import com.examguard.domain.AuthThrottleAction;
 import com.examguard.domain.Role;
 import com.examguard.domain.User;
 import com.examguard.dto.AuthDtos.LoginRequest;
 import com.examguard.dto.AuthDtos.LoginResponse;
 import com.examguard.dto.CommonDtos.UserView;
 import com.examguard.repo.UserRepository;
+import com.examguard.security.AuthThrottleService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -14,26 +15,36 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Instant;
+import java.util.Map;
+
 @Service
 public class AuthService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
-    private final JwtService jwtService;
+    private final AuthSessionService authSessionService;
     private final AccessService accessService;
+    private final AuditService auditService;
+    private final AuthThrottleService throttleService;
 
     public AuthService(UserRepository userRepository,
                        PasswordEncoder passwordEncoder,
-                       JwtService jwtService,
-                       AccessService accessService) {
+                       AuthSessionService authSessionService,
+                       AccessService accessService,
+                       AuditService auditService,
+                       AuthThrottleService throttleService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
-        this.jwtService = jwtService;
+        this.authSessionService = authSessionService;
         this.accessService = accessService;
+        this.auditService = auditService;
+        this.throttleService = throttleService;
     }
 
-    @Transactional(readOnly = true)
-    public LoginResponse login(LoginRequest request) {
+    @Transactional
+    public LoginResponse login(LoginRequest request, String client) {
+        throttleService.acquireCredentials(AuthThrottleAction.STAFF_LOGIN, client, request.email());
         User user = userRepository.findByEmailIgnoreCase(request.email().trim())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials"));
 
@@ -44,7 +55,10 @@ public class AuthService {
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED, "Students sign in at the student portal");
         }
-        return new LoginResponse(jwtService.issueStaffToken(user), toView(user));
+        throttleService.clearCredentials(AuthThrottleAction.STAFF_LOGIN, client, request.email());
+        user.setLastLoginAt(Instant.now());
+        auditService.record(user, null, "STAFF_LOGIN", "USER", user.getId(), Map.of());
+        return new LoginResponse(authSessionService.issueStaffToken(user).token(), toView(user));
     }
 
     @Transactional(readOnly = true)

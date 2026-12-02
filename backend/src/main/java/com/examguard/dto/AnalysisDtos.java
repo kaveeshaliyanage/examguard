@@ -29,7 +29,6 @@ public final class AnalysisDtos {
 
     public record PairConfig(
             int minAnswerChars,
-            double similarityThreshold,
             int rareDfMax,
             int timingWindowSeconds,
             int maxFindings) {

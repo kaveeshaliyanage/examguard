@@ -8,6 +8,7 @@ import com.examguard.exam.ExamDtos.ExamDetail;
 import com.examguard.exam.ExamDtos.ExamSummary;
 import com.examguard.exam.ExamDtos.PermissionRequest;
 import com.examguard.exam.ExamDtos.PermissionView;
+import com.examguard.exam.ExamDtos.PinDeliverySummary;
 import com.examguard.exam.ExamDtos.QuestionPayload;
 import com.examguard.exam.ExamDtos.ReorderRequest;
 import com.examguard.exam.ExamDtos.RosterEntryRequest;
@@ -110,6 +111,18 @@ public class ExamController {
     @PostMapping("/{examId}/pin")
     public ExamPinView issuePin(Authentication authentication, @PathVariable Long examId) {
         return examPinService.issue(authentication, examId);
+    }
+
+    @GetMapping("/{examId}/pin/deliveries")
+    public PinDeliverySummary pinDeliveries(Authentication authentication, @PathVariable Long examId) {
+        return examPinService.deliveries(authentication, examId);
+    }
+
+    @PostMapping("/{examId}/pin/deliveries/{eventId}/retry")
+    public PinDeliverySummary retryPinDelivery(Authentication authentication,
+                                               @PathVariable Long examId,
+                                               @PathVariable Long eventId) {
+        return examPinService.retry(authentication, examId, eventId);
     }
 
     @GetMapping("/{examId}/attempts")

@@ -1,5 +1,6 @@
 package com.examguard.student;
 
+import com.examguard.domain.Attempt;
 import com.examguard.domain.Exam;
 import com.examguard.domain.ExamStatus;
 import com.examguard.domain.Role;
@@ -10,11 +11,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class AccessScopeIT extends ApiTestBase {
@@ -73,6 +76,60 @@ class AccessScopeIT extends ApiTestBase {
 
         mvc.perform(get("/api/attempts/" + attemptId).header("Authorization", ownerToken))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void attemptAndCollectorCapabilitiesAreIsolated() throws Exception {
+        Exam exam = openExam();
+        JsonNode joined = guestJoin(exam);
+        long attemptId = joined.get("attemptId").asLong();
+        long questionId = joined.get("answers").get(0).get("questionId").asLong();
+        String attemptToken = "Bearer " + joined.get("sessionToken").asText();
+        String collectorToken = "Bearer " + joined.get("collectorToken").asText();
+        String now = java.time.Instant.now().toString();
+
+        mvc.perform(post("/api/attempts/" + attemptId + "/events")
+                        .header("Authorization", attemptToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("events", List.of(Map.of(
+                                "clientEventId", "wrong-capability",
+                                "eventType", "HEARTBEAT",
+                                "occurredAt", now))))))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/attempts/" + attemptId + "/heartbeat")
+                        .header("Authorization", attemptToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(get("/api/attempts/" + attemptId).header("Authorization", collectorToken))
+                .andExpect(status().isForbidden());
+        mvc.perform(put("/api/attempts/" + attemptId + "/answers/" + questionId)
+                        .header("Authorization", collectorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("text", "not allowed", "clientSeq", 1))))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/attempts/" + attemptId + "/submit")
+                        .header("Authorization", collectorToken))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/attempts/" + attemptId + "/integrity/signals")
+                        .header("Authorization", collectorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "episodeKey", "wrong-capability",
+                                "signal", "FOCUS_LOSS",
+                                "occurredAt", now))))
+                .andExpect(status().isForbidden());
+        Attempt attempt = attemptRepository.findById(attemptId).orElseThrow();
+        String candidateCode = candidateRepository.findById(attempt.getCandidate().getId())
+                .orElseThrow().getCode();
+        mvc.perform(post("/api/public/join")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "examCode", exam.getCode(),
+                                "candidateCode", candidateCode,
+                                "resumeToken", joined.get("collectorToken").asText()))))
+                .andExpect(status().isForbidden());
     }
 
     @Test

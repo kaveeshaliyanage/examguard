@@ -17,6 +17,7 @@ import com.examguard.repo.AnswerRevisionRepository;
 import com.examguard.repo.AttemptRepository;
 import com.examguard.repo.QuestionRepository;
 import com.examguard.service.AccessService;
+import com.examguard.privacy.IdentityPhotoService;
 import com.examguard.service.AuditService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -47,6 +48,7 @@ public class AttemptService {
     private final GradingService gradingService;
     private final ObjectMapper objectMapper;
     private final AuditService auditService;
+    private final IdentityPhotoService identityPhotos;
 
     public AttemptService(
             AttemptRepository attemptRepository,
@@ -58,7 +60,8 @@ public class AttemptService {
             AttemptStateMachine stateMachine,
             GradingService gradingService,
             ObjectMapper objectMapper,
-            AuditService auditService) {
+            AuditService auditService,
+            IdentityPhotoService identityPhotos) {
         this.attemptRepository = attemptRepository;
         this.questionRepository = questionRepository;
         this.revisionRepository = revisionRepository;
@@ -69,6 +72,7 @@ public class AttemptService {
         this.gradingService = gradingService;
         this.objectMapper = objectMapper;
         this.auditService = auditService;
+        this.identityPhotos = identityPhotos;
     }
 
     @Transactional(readOnly = true)
@@ -90,7 +94,7 @@ public class AttemptService {
                 attempt.getMaxStrikes(),
                 attempt.getTerminatedAt(),
                 attempt.getTerminationReason(),
-                joinService.examForAttempt(attempt.getExam()),
+                joinService.examForAttempt(attempt),
                 joinService.latestAnswers(attempt));
     }
 
@@ -100,7 +104,7 @@ public class AttemptService {
         stateMachine.requireInProgress(attempt);
         if (attempt.getPreflightCompletedAt() != null) {
             return new PreflightResponse(attempt.getPreflightCompletedAt(), attempt.getActiveStartedAt(),
-                    AttemptClock.deadline(attempt), attempt.getExam().getDurationMinutes(), Instant.now());
+                    AttemptClock.deadline(attempt), AttemptClock.durationMinutes(attempt), Instant.now());
         }
         if (!request.fullscreen() || !request.connectionOk() || !request.deviceOk()
                 || !request.micOk() || !request.noiseOk() || !request.cameraOk()
@@ -119,10 +123,11 @@ public class AttemptService {
         // The clock and coverage both start here, not at page join time.
         attempt.setStartedAt(now);
         attempt.setLastSeenAt(now);
-        attempt.setProfilePhoto(photo);
         attempt.setPhotoTakenAt(now);
         attempt.setPreflightJson(preflightJson(request));
         attemptRepository.save(attempt);
+        // The photo is personal data: it is stored encrypted, outside the attempt row, and expires.
+        identityPhotos.store(attempt, photo, now);
 
         auditService.record(attempt.getStudentUser(), attempt.getExam().getId(), "PREFLIGHT_COMPLETED",
                 "ATTEMPT", attempt.getId(), Map.of(
@@ -130,7 +135,7 @@ public class AttemptService {
                         "micOk", true, "noiseOk", true, "cameraOk", true,
                         "faceDetected", true, "gazeOnScreen", true));
         return new PreflightResponse(now, now, AttemptClock.deadline(attempt),
-                attempt.getExam().getDurationMinutes(), Instant.now());
+                AttemptClock.durationMinutes(attempt), Instant.now());
     }
 
     @Transactional
@@ -141,7 +146,7 @@ public class AttemptService {
         requirePreflight(attempt);
         if (AttemptClock.isPastDeadline(attempt, Instant.now())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Time is up. Answers saved before the deadline are kept; submit to finish.");
+                    "Time is up. Answers saved before the deadline are kept and the attempt will be submitted automatically.");
         }
         Question question = questionRepository.findByIdAndExamId(questionId, attempt.getExam().getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Question not found"));
@@ -187,14 +192,16 @@ public class AttemptService {
         requirePreflight(attempt);
         stateMachine.transition(attempt, AttemptStatus.SUBMITTED);
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        boolean late = isLate(attempt, now);
-        attempt.setSubmittedAt(now);
+        boolean expired = AttemptClock.isPastDeadline(attempt, now);
+        Instant submittedAt = expired ? AttemptClock.deadline(attempt) : now;
+        attempt.setSubmittedAt(submittedAt);
         attempt.setLastSeenAt(now);
-        attempt.setLateSubmission(late);
+        attempt.setAutoSubmitted(expired);
+        attempt.setLateSubmission(false);
         attemptRepository.save(attempt);
 
         gradingService.autoGrade(attempt);
-        return new SubmitResponse(attempt.getId(), attempt.getStatus().name(), now, late);
+        return new SubmitResponse(attempt.getId(), attempt.getStatus().name(), submittedAt, false);
     }
 
     private boolean isUnchanged(AnswerRevision latest, String text, List<String> selectedOptions) {
@@ -226,10 +233,6 @@ public class AttemptService {
                 .filter(value -> !value.isEmpty())
                 .distinct()
                 .toList();
-    }
-
-    private boolean isLate(Attempt attempt, Instant now) {
-        return AttemptClock.isPastDeadline(attempt, now);
     }
 
     private void requirePreflight(Attempt attempt) {

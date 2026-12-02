@@ -9,7 +9,8 @@ import java.time.Instant;
 
 @Entity
 @Table(name = "integrity_event", uniqueConstraints = {
-        @UniqueConstraint(name = "uk_integrity_attempt_episode", columnNames = {"attempt_id", "episode_key"})
+        @UniqueConstraint(name = "uk_integrity_attempt_episode_signal",
+                columnNames = {"attempt_id", "episode_key", "signal_type"})
 }, indexes = {
         @Index(name = "idx_integrity_attempt_time", columnList = "attempt_id,occurred_at")
 })

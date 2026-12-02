@@ -77,6 +77,10 @@ public class Attempt {
     @Column(name = "max_strikes", nullable = false)
     private Integer maxStrikes;
 
+    /** Exam duration copied at join, so later edits to the exam never move a running deadline. */
+    @Column(name = "duration_minutes", nullable = false)
+    private Integer durationMinutes;
+
     @Column(name = "terminated_at")
     private Instant terminatedAt;
 
@@ -114,6 +118,9 @@ public class Attempt {
         }
         if (maxStrikes == null) {
             maxStrikes = exam != null && exam.getMaxStrikes() != null ? exam.getMaxStrikes() : 3;
+        }
+        if (durationMinutes == null && exam != null) {
+            durationMinutes = exam.getDurationMinutes();
         }
     }
 }

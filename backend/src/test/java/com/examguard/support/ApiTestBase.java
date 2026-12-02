@@ -32,6 +32,7 @@ import com.examguard.repo.QuestionRepository;
 import com.examguard.repo.ResourceRuleRepository;
 import com.examguard.repo.ReviewDecisionRepository;
 import com.examguard.repo.UserRepository;
+import com.examguard.service.AuthSessionService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -59,6 +60,8 @@ public abstract class ApiTestBase {
     protected PasswordEncoder passwordEncoder;
     @Autowired
     protected JwtService jwtService;
+    @Autowired
+    protected AuthSessionService authSessionService;
     @Autowired
     protected UserRepository userRepository;
     @Autowired
@@ -99,7 +102,10 @@ public abstract class ApiTestBase {
     }
 
     protected String bearer(User user) {
-        return "Bearer " + jwtService.issueStaffToken(user);
+        String token = user.getRole() == Role.STUDENT
+                ? authSessionService.issueStudentToken(user).token()
+                : authSessionService.issueStaffToken(user).token();
+        return "Bearer " + token;
     }
 
     protected Exam exam(User owner, String code, ExamStatus status) {

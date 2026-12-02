@@ -27,6 +27,17 @@ app:
     read-timeout-ms: 100
   cors:
     allowed-origins: http://localhost:5173
+  outbox:
+    master-key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+    key-id: test
+    # A retired key so tests can exercise rotation (all-ones bytes, distinct from the active key).
+    retired-keys: old-test:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+    worker-enabled: false
+  privacy:
+    # Tests run the retention sweep directly instead of on a timer.
+    photo-purge-enabled: false
+    retry-base-ms: 60000
+    retry-max-ms: 60000
   seed-demo-data: false
 
 logging:

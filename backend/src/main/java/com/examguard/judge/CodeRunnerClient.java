@@ -15,13 +15,15 @@ import java.time.Duration;
 public class CodeRunnerClient {
 
     private final RestClient client;
+    private final RestClient healthClient;
     private final String token;
 
     public CodeRunnerClient(
             @Value("${app.code-runner.base-url:http://localhost:8001}") String baseUrl,
             @Value("${app.code-runner.token:}") String token,
             @Value("${app.code-runner.connect-timeout-ms:3000}") long connectTimeoutMs,
-            @Value("${app.code-runner.read-timeout-ms:90000}") long readTimeoutMs) {
+            @Value("${app.code-runner.read-timeout-ms:90000}") long readTimeoutMs,
+            @Value("${app.code-runner.health-timeout-ms:1000}") long healthTimeoutMs) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofMillis(connectTimeoutMs));
         factory.setReadTimeout(Duration.ofMillis(readTimeoutMs));
@@ -29,7 +31,26 @@ public class CodeRunnerClient {
                 .baseUrl(baseUrl)
                 .requestFactory(factory)
                 .build();
+        SimpleClientHttpRequestFactory healthFactory = new SimpleClientHttpRequestFactory();
+        healthFactory.setConnectTimeout(Duration.ofMillis(healthTimeoutMs));
+        healthFactory.setReadTimeout(Duration.ofMillis(healthTimeoutMs));
+        this.healthClient = RestClient.builder()
+                .baseUrl(baseUrl)
+                .requestFactory(healthFactory)
+                .build();
         this.token = token;
+    }
+
+    public boolean isHealthy() {
+        try {
+            HealthResponse health = healthClient.get()
+                    .uri("/health")
+                    .retrieve()
+                    .body(HealthResponse.class);
+            return health != null && "UP".equalsIgnoreCase(health.status());
+        } catch (Exception ex) {
+            return false;
+        }
     }
 
     public RunnerResponse run(RunnerRequest request) {
@@ -42,5 +63,8 @@ public class CodeRunnerClient {
         return spec.body(request)
                 .retrieve()
                 .body(RunnerResponse.class);
+    }
+
+    public record HealthResponse(String status) {
     }
 }

@@ -27,10 +27,22 @@ class CodeRunnerClientTest {
     }
 
     private String startServer(AtomicReference<String> tokenHeader) throws IOException {
+        return startServer(tokenHeader, "UP");
+    }
+
+    private String startServer(AtomicReference<String> tokenHeader, String healthStatus) throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/run", exchange -> {
             tokenHeader.set(exchange.getRequestHeaders().getFirst("X-Runner-Token"));
             byte[] body = "{\"compileError\":null,\"tests\":[]}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.createContext("/health", exchange -> {
+            byte[] body = ("{\"status\":\"" + healthStatus + "\"}")
+                    .getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, body.length);
             exchange.getResponseBody().write(body);
@@ -48,7 +60,7 @@ class CodeRunnerClientTest {
     void sendsTheSharedRunnerToken() throws IOException {
         AtomicReference<String> seen = new AtomicReference<>();
         String baseUrl = startServer(seen);
-        CodeRunnerClient client = new CodeRunnerClient(baseUrl, "shared-secret", 1000, 5000);
+        CodeRunnerClient client = new CodeRunnerClient(baseUrl, "shared-secret", 1000, 5000, 500);
 
         RunnerResponse response = client.run(request());
 
@@ -60,10 +72,26 @@ class CodeRunnerClientTest {
     void omitsTheHeaderWhenNoTokenIsConfigured() throws IOException {
         AtomicReference<String> seen = new AtomicReference<>("unset");
         String baseUrl = startServer(seen);
-        CodeRunnerClient client = new CodeRunnerClient(baseUrl, "", 1000, 5000);
+        CodeRunnerClient client = new CodeRunnerClient(baseUrl, "", 1000, 5000, 500);
 
         client.run(request());
 
         assertThat(seen.get()).isNull();
+    }
+
+    @Test
+    void reportsRunnerHealthFromTheHealthEndpoint() throws IOException {
+        String baseUrl = startServer(new AtomicReference<>());
+        CodeRunnerClient client = new CodeRunnerClient(baseUrl, "", 1000, 5000, 500);
+
+        assertThat(client.isHealthy()).isTrue();
+    }
+
+    @Test
+    void reportsUnhealthyWhenTheRunnerStatusIsNotUp() throws IOException {
+        String baseUrl = startServer(new AtomicReference<>(), "DOWN");
+        CodeRunnerClient client = new CodeRunnerClient(baseUrl, "", 1000, 5000, 500);
+
+        assertThat(client.isHealthy()).isFalse();
     }
 }

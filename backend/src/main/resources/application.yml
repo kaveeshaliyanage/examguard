@@ -52,6 +52,9 @@ spring:
     properties:
       mail.smtp.auth: ${MAIL_SMTP_AUTH:false}
       mail.smtp.starttls.enable: ${MAIL_STARTTLS:false}
+      mail.smtp.connectiontimeout: ${MAIL_SMTP_CONNECTION_TIMEOUT_MS:5000}
+      mail.smtp.timeout: ${MAIL_SMTP_READ_TIMEOUT_MS:10000}
+      mail.smtp.writetimeout: ${MAIL_SMTP_WRITE_TIMEOUT_MS:10000}
 
 management:
   endpoints:
@@ -75,25 +78,54 @@ app:
     secret: ${JWT_SECRET:}
     staff-ttl-minutes: ${JWT_STAFF_TTL_MINUTES:480}
     attempt-ttl-minutes: ${JWT_ATTEMPT_TTL_MINUTES:360}
+  security:
+    password-min-length: ${PASSWORD_MIN_LENGTH:12}
+    reset-token-ttl-minutes: ${PASSWORD_RESET_TOKEN_TTL_MINUTES:30}
+    reset-url: ${PASSWORD_RESET_URL:http://localhost:5173/reset-password}
   analysis:
     base-url: ${ANALYSIS_BASE_URL:http://localhost:8000}
     # Shared secret sent as X-Analysis-Token; required whenever the analysis service is public.
     token: ${ANALYSIS_TOKEN:}
     connect-timeout-ms: 5000
     read-timeout-ms: 120000
+    health-timeout-ms: 1000
   code-runner:
     base-url: ${CODE_RUNNER_BASE_URL:http://localhost:8001}
     token: ${RUNNER_TOKEN:}
     connect-timeout-ms: 3000
     read-timeout-ms: 90000
+    health-timeout-ms: 1000
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
   mail:
-    # When false the PIN is returned once to the lecturer and never emailed or logged.
+    # When false the PIN is returned once to the lecturer and no email jobs are queued or logged.
     enabled: ${MAIL_ENABLED:false}
     from: ${MAIL_FROM:no-reply@examguard.local}
+  outbox:
+    # Production mounts a restricted file at OUTBOX_MASTER_KEY_FILE; the value is Base64 AES-256.
+    master-key: ${OUTBOX_MASTER_KEY:}
+    master-key-file: ${OUTBOX_MASTER_KEY_FILE:}
+    key-id: ${OUTBOX_KEY_ID:v1}
+    # Former keys as id:base64[,id:base64], accepted for decryption only. To rotate: move the current
+    # id:key here, set a new OUTBOX_KEY_ID/OUTBOX_MASTER_KEY, restart (photos are re-encrypted on startup),
+    # and remove the retired entry once no pending mail or stored photo uses it.
+    retired-keys: ${OUTBOX_RETIRED_KEYS:}
+    retired-keys-file: ${OUTBOX_RETIRED_KEYS_FILE:}
+    worker-enabled: ${OUTBOX_WORKER_ENABLED:true}
+    poll-interval-ms: ${OUTBOX_POLL_INTERVAL_MS:2000}
+    batch-size: ${OUTBOX_BATCH_SIZE:20}
+    max-attempts: ${OUTBOX_MAX_ATTEMPTS:8}
+    lease-ms: ${OUTBOX_LEASE_MS:120000}
+    retry-base-ms: ${OUTBOX_RETRY_BASE_MS:5000}
+    retry-max-ms: ${OUTBOX_RETRY_MAX_MS:3600000}
   attempt-expiry:
     interval-ms: ${ATTEMPT_EXPIRY_INTERVAL_MS:15000}
+  privacy:
+    # Identity photos are encrypted with the outbox master key under their own purpose label and
+    # deleted automatically this many days after capture (1-365).
+    photo-retention-days: ${PHOTO_RETENTION_DAYS:90}
+    photo-purge-enabled: ${PHOTO_PURGE_ENABLED:true}
+    photo-purge-interval-ms: ${PHOTO_PURGE_INTERVAL_MS:3600000}
   seed-demo-data: ${SEED_DEMO_DATA:false}
   # Creates the first ADMIN on an empty database; ignored once any administrator exists.
   bootstrap-admin:

@@ -19,11 +19,20 @@ public final class AttemptClock {
         return attempt.getActiveStartedAt() != null ? attempt.getActiveStartedAt() : attempt.getStartedAt();
     }
 
+    /**
+     * The duration the attempt was joined with. Editing the exam afterwards only affects new attempts;
+     * the exam value is a fallback for an entity that has not been persisted yet.
+     */
+    public static int durationMinutes(Attempt attempt) {
+        Integer snapshot = attempt.getDurationMinutes();
+        return snapshot != null ? snapshot : attempt.getExam().getDurationMinutes();
+    }
+
     public static Instant deadline(Attempt attempt) {
-        return start(attempt).plus(attempt.getExam().getDurationMinutes(), ChronoUnit.MINUTES);
+        return start(attempt).plus(durationMinutes(attempt), ChronoUnit.MINUTES);
     }
 
     public static boolean isPastDeadline(Attempt attempt, Instant now) {
-        return now.isAfter(deadline(attempt));
+        return !now.isBefore(deadline(attempt));
     }
 }

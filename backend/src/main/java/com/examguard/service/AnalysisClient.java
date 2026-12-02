@@ -21,11 +21,13 @@ import java.time.Duration;
 public class AnalysisClient {
 
     private final RestClient client;
+    private final RestClient healthClient;
 
     public AnalysisClient(
             @Value("${app.analysis.base-url:http://localhost:8000}") String baseUrl,
             @Value("${app.analysis.connect-timeout-ms:5000}") long connectTimeoutMs,
             @Value("${app.analysis.read-timeout-ms:120000}") long readTimeoutMs,
+            @Value("${app.analysis.health-timeout-ms:1000}") long healthTimeoutMs,
             @Value("${app.analysis.token:}") String token) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofMillis(connectTimeoutMs));
@@ -37,11 +39,22 @@ public class AnalysisClient {
             builder = builder.defaultHeader("X-Analysis-Token", token);
         }
         this.client = builder.build();
+
+        SimpleClientHttpRequestFactory healthFactory = new SimpleClientHttpRequestFactory();
+        healthFactory.setConnectTimeout(Duration.ofMillis(healthTimeoutMs));
+        healthFactory.setReadTimeout(Duration.ofMillis(healthTimeoutMs));
+        RestClient.Builder healthBuilder = RestClient.builder()
+                .baseUrl(baseUrl)
+                .requestFactory(healthFactory);
+        if (token != null && !token.isBlank()) {
+            healthBuilder = healthBuilder.defaultHeader("X-Analysis-Token", token);
+        }
+        this.healthClient = healthBuilder.build();
     }
 
     public boolean isHealthy() {
         try {
-            HealthResponse health = client.get()
+            HealthResponse health = healthClient.get()
                     .uri("/health")
                     .retrieve()
                     .body(HealthResponse.class);
