@@ -99,22 +99,21 @@ used for reporting.
 
 ## External corpora
 
-`app/training/corpora.py` maps a licensed pair corpus into the same rows:
+`app/training/corpora.py` is a **benchmark-only** adapter. It can map a licensed pair corpus to
+feature rows, but the production fusion trainer rejects non-synthetic manifests before writing any
+model. Arbitrary pair corpora do not provide authentic exam timing, monitoring coverage, or valid
+cohort-relative groups, so they must not overwrite production models.
 
 ```bash
 python -m app.training.corpora --input external-pairs.jsonl --out data-external
-python -m app.training.train --data data-external --out models-external
 ```
 
 Input is JSONL with `textA`, `textB`, `label`, `cohort`, `source`, `license`. Rows whose licence is
 not on the allowlist (`CC0`, `CC-BY`, `CC-BY-SA`, `MIT`, `Apache-2.0`, `research-use`,
 `consented-pilot`) are rejected, as are texts under 20 characters. Cohorts need at least four
-distinct texts for the cohort-relative features to mean anything.
-
-Timing is unavailable for external corpora; those rows carry `"timingAvailable": false`. Do not
-present a model trained on them as if the timing feature were validated. Candidate sources,
-licence checks and mapping caveats are listed in the module docstring (Clough & Stevenson,
-PAN-PC, SemEval-2013 Task 7, OULAD, consented pilot).
+distinct texts for the cohort-relative features to mean anything. External evaluation uses the
+separate research benchmark harness; PAWS and SemEval are evaluated on their own tasks rather than
+forced into exam-fusion training.
 
 ## Kaggle
 
@@ -193,8 +192,8 @@ cap, band ceiling and feature-order check still apply. Answers under `minAnswerC
 cd ai
 python -m app.training.authorship_export --out data-authorship --cohorts 200 --seed 7
 python -m app.training.authorship_train  --data data-authorship --out models --seed 7
-python -m app.training.authorship_eval   --data data-authorship/authorship.jsonl \
-    --model models/authorship.joblib
+python -m app.training.authorship_eval --data models/authorship-test.jsonl \
+    --split-file models/authorship.splits.json --model models/authorship.joblib
 ```
 
 Outputs:
@@ -204,6 +203,8 @@ data-authorship/authorship.jsonl        exported stylometry rows
 data-authorship/manifest.json           seed, counts, class balance, SHA-256, manifest hash
 models/authorship.joblib
 models/authorship.meta.json             feature order, splits, metrics, threshold, library versions
+models/authorship-test.jsonl           exact held-out test rows
+models/authorship.splits.json          author membership, row IDs, and checksums
 models/authorship.MODEL_CARD.md
 ```
 

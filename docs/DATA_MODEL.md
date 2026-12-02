@@ -13,11 +13,29 @@ identity is a code, not a name; student accounts are optional and only link atte
 | email | unique, login identity |
 | password_hash | BCrypt |
 | display_name | shown in audit history |
-| role | `ADMIN`, `LECTURER`, `REVIEWER` |
+| role | `ADMIN`, `LECTURER`, `REVIEWER`, `STUDENT` |
 | enabled | boolean |
 | created_at | |
+| token_version | bumped by password change/reset, role change and disable; stale sessions are rejected |
+| password_changed_at | set on create, change and reset |
+| disabled_at, last_login_at, email_verified_at | nullable lifecycle timestamps |
 
-A candidate is **not** an `app_user`; they only hold an attempt token.
+### `auth_session`
+One row per issued token (`jti` unique). `token_type` is `STAFF`/`ACCOUNT` (bound to `user_id`) or
+`ATTEMPT`/`COLLECTOR` (bound to `attempt_id`); a check constraint enforces the binding. `revoked_at` and
+`revocation_reason` record logout, logout-all, password change/reset and admin actions.
+
+### `password_reset_token`
+Only the SHA-256 of the token is stored (`token_hash` unique). Single use (`used_at`), expiring, deleted
+when the user changes or resets the password.
+
+### `auth_throttle`
+Fixed-window failure counters per `(action, bucket_key_hash)`; the bucket is a hash of the client address
+or the normalised email, never the raw value. Rows older than the cleanup retention are removed hourly.
+
+Staff use `app_user` for authentication and review permissions. A candidate may additionally hold an
+optional `STUDENT` account linked through `attempt.student_user_id`; candidate identity in an exam is
+still the per-exam candidate code, not the account email.
 
 ### `exam`
 | Column | Notes |
@@ -32,7 +50,7 @@ A candidate is **not** an `app_user`; they only hold an attempt token.
 | allow_extension | boolean |
 | requires_pin | boolean, default false; gates new joins once a PIN is issued |
 | access_pin_hash | BCrypt hash of the 6-digit PIN, nullable; plaintext is never stored |
-| access_pin_issued_at, access_pin_sent_at | issue and last-email timestamps |
+| access_pin_issued_at, access_pin_sent_at | issue time and time every current-generation email was accepted |
 | requires_preflight | boolean, default true; supervised pre-exam window |
 | created_at | |
 
@@ -46,6 +64,30 @@ A candidate is **not** an `app_user`; they only hold an attempt token.
 | unique | (exam_id, email) |
 
 A non-empty roster limits new joins to these addresses and is the PIN email distribution list.
+
+### `outbox_event`
+Durable background jobs created in the same transaction as their domain change. PIN payloads are
+AES-256-GCM envelope-encrypted; plaintext PINs are never stored here.
+
+| Column | Notes |
+| --- | --- |
+| `id` | PK |
+| `aggregate_type`, `aggregate_id`, `event_type` | owning domain object and handler key |
+| `idempotency_key` | unique SHA-256 fingerprint of the logical delivery key |
+| `recipient` | delivery address; no message body or PIN |
+| `payload_ciphertext`, `key_id` | encrypted payload and master-key version; cleared after success or terminal failure |
+| `status` | `PENDING`, `SENT`, `FAILED`, `DEAD_LETTER` |
+| `attempt_count` | claims made; explicit operator retry resets it |
+| `next_attempt_at` | due time or current claim lease expiry |
+| `last_attempt_at`, `completed_at` | attempt and terminal timestamps |
+| `claimed_by` | worker claim owner; stale workers cannot finalize a reclaimed lease |
+| `error_code` | sanitized code such as `SMTP_ERROR` or `SUPERSEDED`; never a raw exception |
+| `created_at`, `updated_at` | server timestamps |
+
+`PENDING` and `FAILED` are retryable. Claims atomically move a due job to `PENDING` and advance
+`next_attempt_at` as a lease. Expired leases are recoverable after a crash. PIN rotation marks older
+pending and failed jobs `DEAD_LETTER/SUPERSEDED` and removes their ciphertext. Indexes support due-job
+polling and per-exam delivery history.
 
 ### `exam_permission`
 | Column | Notes |
@@ -64,6 +106,12 @@ A non-empty roster limits new joins to these addresses and is the PIN email dist
 | order_index | unique per exam |
 | prompt | |
 | max_words | |
+| type | `SINGLE_CHOICE`, `MULTI_CHOICE`, `TRUE_FALSE`, `SHORT_ANSWER`, `ESSAY`, `CODE` |
+| points | maximum marks |
+| grading_mode | `AUTO` or `MANUAL` |
+| content_json | typed-question content such as choices, language and starter code |
+| answer_key_json | staff-only correct options, reference answer or coding tests |
+| explanation | optional staff-facing rubric or explanation |
 
 ### `resource_rule`
 | Column | Notes |
@@ -89,21 +137,35 @@ A non-empty roster limits new joins to these addresses and is the PIN email dist
 | id | PK |
 | exam_id, candidate_id | unique pair; one attempt per candidate |
 | student_user_id | nullable FK `app_user`; links a resume to the signed-in student account |
-| status | `IN_PROGRESS`, `SUBMITTED`, `EXPIRED`, `TERMINATED` |
+| status | `IN_PROGRESS`, `SUBMITTED`, `TERMINATED` |
 | started_at | join time; rewritten when the preflight is confirmed |
 | active_started_at | when the exam clock starts; nullable until the preflight is confirmed |
 | preflight_completed_at | nullable; set with `active_started_at` |
 | preflight_json | the 8 check booleans plus client diagnostics |
-| profile_photo | data-URL identity photo, nullable |
+| profile_photo | legacy plaintext photo; always null after V9 (encrypted into `identity_photo` at startup) |
 | photo_taken_at | nullable |
-| auto_submitted | true when the deadline sweep stopped the attempt |
-| submitted_at, last_seen_at | server timestamps |
+| duration_minutes | exam duration copied at join (V8); the deadline is `active_started_at + duration_minutes`, so editing the exam never moves a running attempt |
+| auto_submitted | true when the deadline sweep or a late manual submit stopped the attempt |
+| submitted_at, last_seen_at | server timestamps; deadline expiry uses the exact deadline |
 | extension_connected | set by `EXTENSION_CONNECTED` event |
-| late_submission | boolean |
+| late_submission | legacy compatibility flag; new canonical submissions set it false |
+| strike_count, max_strikes | focus-loss count and configured limit |
+| terminated_at, termination_reason | set when the strike limit ends the attempt |
+| score_points, max_points, graded_at, released_at | result totals and release gate |
 | created_at | |
 
 The deadline is `active_started_at + duration_minutes`; the expiry sweep and the save path read the
-same clock. Index `(status, active_started_at)` supports the sweep.
+same clock. Deadline expiry is canonicalized as `SUBMITTED` with `autoSubmitted=true`,
+`submittedAt=deadline` and `lateSubmission=false`. Index `(status, active_started_at)` supports the sweep.
+
+### `identity_photo`
+| Column | Notes |
+| --- | --- |
+| attempt_id | PK and FK `attempt` (cascade delete) |
+| key_id, ciphertext | AES-256-GCM envelope under the outbox master key with the `identity-photo` purpose bound into the AAD |
+| taken_at | capture time |
+| expires_at | `taken_at + PHOTO_RETENTION_DAYS` (default 90); expired photos are never returned and are deleted hourly |
+| created_at | |
 
 ### `answer_revision`
 Immutable. The current answer is the highest revision number for an attempt/question.
@@ -117,6 +179,35 @@ Immutable. The current answer is the highest revision number for an attempt/ques
 | selected_options | JSON text, for future MCQ snapshots |
 | client_seq | client-provided monotonic sequence |
 | saved_at | server timestamp |
+
+### `answer_grade`
+One current grade per attempt/question.
+
+| Column | Notes |
+| --- | --- |
+| id | PK |
+| attempt_id, question_id | FK; unique pair |
+| awarded_points, max_points | awarded and possible marks |
+| mode | `AUTO` or `MANUAL` |
+| graded_by | nullable FK app_user for human marking |
+| comment | optional feedback |
+| graded_at | server timestamp |
+| detail_json | coding judge results, including per-test status |
+
+### `integrity_event`
+Immutable integrity signal. `strike_index` is set only for strike-counted `FOCUS_LOSS` events.
+
+| Column | Notes |
+| --- | --- |
+| id | PK |
+| attempt_id | FK |
+| episode_key | client correlation key for one loss/return episode |
+| signal_type | integrity signal enum |
+| strike_index | nullable focus-loss strike number |
+| occurred_at, received_at | client event time and server receipt time |
+| client_seq | optional monotonic client sequence |
+| metadata_json | small signal metadata |
+| unique | `(attempt_id, episode_key, signal_type)`; both loss and return survive, retries do not duplicate |
 
 ### `activity_event`
 | Column | Notes |
@@ -153,25 +244,26 @@ One table for both outputs; `type` and nullability encode the difference.
 | --- | --- |
 | id | PK |
 | exam_id, analysis_run_id | FK |
-| type | `CANDIDATE_INCIDENT`, `CANDIDATE_PAIR` |
+| type | `CANDIDATE_INCIDENT`, `CANDIDATE_PAIR`, `CANDIDATE_AUTHORSHIP` |
 | candidate_a_id | FK candidate (always set) |
 | candidate_b_id | FK candidate (pair only, else null) |
 | question_id | optional focal question |
 | priority_score | double 0-100, review priority |
 | priority_band | `LOW`, `MEDIUM`, `HIGH`, `CRITICAL` |
 | coverage_warning | boolean |
-| status | `OPEN`, `CONFIRMED`, `DISMISSED`, `NEEDS_INFO`, `SUPERSEDED` |
+| status | `OPEN`, `CONFIRMED`, `DISMISSED`, `NEEDS_INFO`, `ESCALATED`, `SUPERSEDED` |
 | summary | short human-readable explanation |
 | created_at | |
 
 Invariant: `(type = 'CANDIDATE_PAIR') = (candidate_b_id IS NOT NULL)`.
+Authorship findings carry one candidate and are capped at 54/MEDIUM.
 
 ### `evidence_item`
 | Column | Notes |
 | --- | --- |
 | id | PK |
 | finding_id | FK, cascade delete |
-| source | `SIMILARITY`, `PATTERN`, `TIMING`, `ACTIVITY`, `ANSWER_CHANGE`, `COVERAGE` |
+| source | `SIMILARITY`, `PATTERN`, `TIMING`, `ACTIVITY`, `ANSWER_CHANGE`, `COVERAGE`, `AUTHORSHIP` |
 | weight | contribution to the priority score, 0-100 |
 | question_id | optional |
 | detail | human-readable explanation |
@@ -202,12 +294,14 @@ Append-only. A finding's status is derived from the latest decision, while histo
 
 ## Python-side payload contracts
 
-The analysis service receives **two distinct schemas**:
+The analysis service receives **three distinct schemas**:
 
 - `PairAnalysisRequest`: exam id, questions, candidates with answers and revisions. No events, no
   domains, no coverage fields.
 - `IncidentAnalysisRequest`: one candidate's answers/revisions, activity events, monitoring window,
   exam duration and resource rules. No other candidate's answers.
+- `AuthorshipAnalysisRequest`: one candidate's prose answers and revisions only. No events, resource
+  rules or other candidates.
 
 Pydantic models use `extra="forbid"`, so accidental cross-contamination fails loudly.
 

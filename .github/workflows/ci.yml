@@ -101,7 +101,8 @@ jobs:
         working-directory: ai
         run: >-
           python -m app.training.authorship_eval
-          --data data-authorship/authorship.jsonl
+          --data models/authorship-test.jsonl
+          --split-file models/authorship.splits.json
           --model models/authorship.joblib
           --report authorship-eval.json
       - name: Upload evaluation report
@@ -192,6 +193,7 @@ jobs:
           sed -i '/^RUNNER_TOKEN=/d' .env
           printf 'JWT_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env
           printf 'RUNNER_TOKEN=%s\n' "$(openssl rand -hex 32)" >> .env
+          printf 'ANALYSIS_TOKEN=%s\n' "$(openssl rand -hex 32)" >> .env
           printf 'SEED_DEMO_DATA=true\n' >> .env
       - name: Build images
         run: docker compose build
@@ -222,8 +224,12 @@ jobs:
       - name: Smoke test the running stack
         run: |
           set -euo pipefail
-          curl -fsS http://localhost:8000/health
-          curl -fsS http://localhost:8080/api/health
+          docker compose exec -T ai python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"
+          if curl -fsS --max-time 2 http://127.0.0.1:8000/health >/dev/null; then
+            echo "AI service must not publish a host port" >&2
+            exit 1
+          fi
+          curl -fsS http://localhost:8080/api/ready
           curl -fsS http://localhost:5173/ > /dev/null
           TOKEN=$(curl -fsS -X POST http://localhost:8080/api/auth/login \
             -H 'Content-Type: application/json' \

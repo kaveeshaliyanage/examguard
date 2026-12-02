@@ -26,9 +26,14 @@ extension contribute **domain-only** observations. It must never imply that a sc
 
 | Route | Audience | Purpose |
 | --- | --- | --- |
-| `/login` | Staff | Email/password sign-in |
+| `/login` | Staff | Email/password sign-in, link to password reset |
+| `/forgot-password` | Public | Request a reset link (same confirmation whether or not the account exists) |
+| `/reset-password?token=` | Public | Set a new password from the emailed link; the token is removed from the URL on load |
+| `/account` | Staff | Profile, change password, sign out of all devices |
+| `/admin/users` | Admin | Create accounts, change roles, disable/enable, force password reset, end sessions |
+| `/student/account` | Student account | Change password, sign out of all devices |
 | `/dashboard` | Lecturer/admin | Lecturer dashboard: exam health, charts, grading queue |
-| `/admin` | Admin | Users, runs, audit, AI health |
+| `/admin` | Admin | Counts, analysis runs, audit, AI health and cross-exam findings |
 | `/exams` | Staff | Exam list with status, attempts, open findings |
 | `/exams/new` | Lecturer | Create exam, questions, resource rules, schedule |
 | `/exams/:id` | Staff | Overview, attempts, runs, findings, grading, settings |
@@ -133,17 +138,21 @@ Tabs:
    maxStrikes, requiresPin, requiresPreflight, instructions, schedule, resource rules), an
    **UnsavedChangesGuard** while dirty, and a **Results** card showing
    `releasedCount`/`awaitingReleaseCount` with a link to grading. An **Access PIN** card shows
-   `pinConfigured`/`pinIssuedAt`/`pinSentAt` and an **Issue PIN and email roster** button
-   (`POST /exams/{id}/pin`): the returned six-digit PIN is shown once for handover, with the
-   recipient/emailed counts and any failed addresses; issuing again rotates the PIN. Only new joins
-   use the PIN, so rotation never strands an attempt that already has a token. Also: status
-   transitions, permissions (owner/admin), roster management and the audit link.
+   `pinConfigured`/`pinIssuedAt`/`pinSentAt` and an **Issue PIN** button
+   (`POST /exams/{id}/pin`): the returned six-digit PIN is shown once for handover with the queued
+   count. The card polls `GET /exams/{id}/pin/deliveries`, shows pending/sent/failed/dead-letter
+   counts and safe error codes, and offers retry only for failed current-generation jobs through
+   `POST /exams/{id}/pin/deliveries/{eventId}/retry`. Dead-lettered or superseded jobs require a new
+   PIN. Issuing again rotates the PIN. Only new joins use the PIN, so rotation never strands an
+   attempt that already has a token. Also: status transitions, permissions (owner/admin), roster
+   management and the audit link.
 
 Run analysis: `POST /exams/:id/analysis-runs`. Show a blocking progress panel because the endpoint is
 synchronous; on failure show the returned run error and keep previous findings visible.
 
 The code is immutable; everything else on the Settings tab is editable after candidates join. The
-form says duration applies at submit time (lateness), not to timers already running.
+current form warns that duration changes can affect running attempts because the deadline still reads
+the mutable exam duration; immutable attempt timing is a later production phase.
 
 **Roster** — a non-empty roster restricts new joins to enrolled emails. The Settings tab lists
 enrolled emails with add (`POST /exams/{id}/roster`) and remove (`DELETE …/{entryId}`), shows the
@@ -238,14 +247,17 @@ Shown only while `requiresPreflight` is true and `preflightCompletedAt` is null.
 gated by its check:
 
 1. **Full screen** — `requestFullscreen` on the document; leaving full screen later is reported as a
-   non-strike `FULLSCREEN_EXIT` signal. Browsers without the API show a warning and pass.
-2. **Internet** — `GET /health` with an 8 s timeout and a round-trip time.
+   non-strike `FULLSCREEN_EXIT` signal. Current browsers without the API show a warning and pass.
+2. **Internet** — `GET /api/ready` with an 8 s timeout and a round-trip time. This checks the
+   database, analysis service and code runner, not just process liveness.
 3. **Device** — at least 2 CPU cores and a 1024×600 screen, plus an explicit "plugged in, screen
    readable, other apps closed" acknowledgement.
 4. **Microphone and room noise** — `getUserMedia({audio})`, 2 s of RMS sampling; quiet means
    ≤ −38 dBFS. The microphone is released as soon as the sample ends.
 5. **Camera and gaze** — `getUserMedia({video})` preview plus `FaceDetector` polling (face centred
-   and large enough). Without `FaceDetector`, the student ticks an attestation instead.
+   and large enough). Without `FaceDetector`, the current implementation lets the student tick an
+   attestation. The strict Chrome/Edge production phase will remove this fallback and block
+   unsupported capabilities unless an invigilator records an audited override.
 6. **Photo** — 3 s countdown, 640×480 JPEG captured from the video element and shown for review.
 
 **Confirm and start the timer** posts every verdict, the diagnostics and the photo to

@@ -115,6 +115,7 @@ misconduct.
 - Ingestion: attempt token required; event timestamps must fall inside the attempt window (with a
   small clock-skew allowance); client event ids make retries idempotent.
 - Analysis service has no public exposure in Compose; the backend calls it over the internal network.
+  Both services require the shared `ANALYSIS_TOKEN`, and AI analysis fails closed if it is unset.
 - CORS is restricted by `CORS_ALLOWED_ORIGINS`.
 
 ## Failure handling

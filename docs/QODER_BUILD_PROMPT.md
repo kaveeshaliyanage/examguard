@@ -92,11 +92,12 @@ cd extension && npm ci && npm run typecheck && npm test -- --run
 cp .env.example .env
 docker compose up --build
 curl http://localhost:8080/api/health
+curl -fsS http://localhost:8080/api/ready
 ```
 
 Expected after a complete build:
 
-- Health returns `{"status":"UP","database":"UP","analysis":"UP"}`.
+- Liveness returns `{"status":"UP"}`; readiness returns HTTP 200 with database, analysis and runner all `UP`.
 - Seeded login works; `DEMO-101` shows 8 submitted attempts.
 - Analysis creates the scripted pair `C001/C002` and incidents for `C004` and `C007`; no incident for
   `C008` (no monitoring), and a permitted-only or unclassified-only candidate is not treated as
