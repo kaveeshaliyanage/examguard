@@ -7,7 +7,6 @@ import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
-import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
@@ -21,6 +20,7 @@ import { useToast } from '../../components/ToastProvider';
 import { humanize } from '../../lib/format';
 import { useStudentAuth } from '../student/StudentAuthProvider';
 import { NewPasswordFields, newPasswordError } from './NewPasswordFields';
+import { PasswordField } from '../../components/PasswordField';
 
 interface AccountPageProps {
   area: 'staff' | 'student';
@@ -113,9 +113,8 @@ export function AccountPage({ area }: AccountPageProps) {
           </Typography>
           <Stack spacing={2} component="form" onSubmit={submitPassword} noValidate sx={{ maxWidth: 420 }}>
             {error ? <Alert severity="error">{error}</Alert> : null}
-            <TextField
+            <PasswordField
               label="Current password"
-              type="password"
               value={current}
               onChange={(event) => setCurrent(event.target.value)}
               autoComplete="current-password"

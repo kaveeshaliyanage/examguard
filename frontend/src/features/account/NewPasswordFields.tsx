@@ -1,5 +1,5 @@
-import TextField from '@mui/material/TextField';
 import { PASSWORD_MIN_LENGTH, passwordProblem } from '../../api/accountApi';
+import { PasswordField } from '../../components/PasswordField';
 
 interface NewPasswordFieldsProps {
   password: string;
@@ -25,9 +25,8 @@ export function NewPasswordFields({
   const mismatch = showErrors && confirm.length > 0 && password !== confirm;
   return (
     <>
-      <TextField
+      <PasswordField
         label="New password"
-        type="password"
         value={password}
         onChange={(event) => onPasswordChange(event.target.value)}
         autoComplete="new-password"
@@ -36,9 +35,8 @@ export function NewPasswordFields({
         required
         fullWidth
       />
-      <TextField
+      <PasswordField
         label="Confirm new password"
-        type="password"
         value={confirm}
         onChange={(event) => onConfirmChange(event.target.value)}
         autoComplete="new-password"

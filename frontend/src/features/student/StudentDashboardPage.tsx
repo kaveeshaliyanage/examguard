@@ -29,6 +29,8 @@ import { StatCard } from '../dashboard/StatCard';
 import { useToast } from '../../components/ToastProvider';
 import { formatDateTime } from '../../lib/format';
 import { useStudentAuth } from './StudentAuthProvider';
+import { PasswordField } from '../../components/PasswordField';
+import { SLOW_SERVER_MESSAGE, useSlowNotice, useWakeApi } from '../../lib/serverWake';
 
 function StudentSignInCard() {
   const { signIn, register } = useStudentAuth();
@@ -39,6 +41,8 @@ function StudentSignInCard() {
   const [displayName, setDisplayName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const slow = useSlowNotice(busy);
+  useWakeApi();
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -74,6 +78,11 @@ function StudentSignInCard() {
           <Tab label="Register" />
         </Tabs>
         {error ? <Alert severity="error">{error}</Alert> : null}
+        {slow ? (
+          <Alert severity="info" role="status">
+            {SLOW_SERVER_MESSAGE}
+          </Alert>
+        ) : null}
         <Stack component="form" spacing={2} onSubmit={submit}>
           {tab === 1 ? (
             <TextField
@@ -94,9 +103,8 @@ function StudentSignInCard() {
             fullWidth
             autoComplete="username"
           />
-          <TextField
+          <PasswordField
             label="Password"
-            type="password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             required
