@@ -234,7 +234,10 @@ backups). Nothing else changes.
    and run it. It creates the `examguard` role and a private `examguard` schema. ExamGuard does
    not use the `public` schema, because Supabase's Data API exposes `public` to the anon key.
 3. Optional but recommended: **Project Settings → Data API**: turn the Data API off. ExamGuard
-   never uses it.
+   never uses it. As a second layer, migration V10 enables row level security on every table
+   (no policies, not forced): the owning `examguard` role is unaffected, while `anon` and
+   `authenticated` would see no rows even if a grant were added later. Supabase may then list
+   "RLS enabled, no policy" as information; that is the intended state.
 4. **Connect** (top bar) → **Session pooler**. Note the host, e.g.
    `aws-1-ap-southeast-1.pooler.supabase.com`, port `5432`, and the project ref in the user name
    (`postgres.<ref>`).

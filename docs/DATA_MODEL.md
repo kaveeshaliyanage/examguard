@@ -292,6 +292,15 @@ Append-only. A finding's status is derived from the latest decision, while histo
 | detail_json | |
 | created_at | |
 
+## Row level security (PostgreSQL)
+
+Migration V10 enables RLS on every application table without policies and without `FORCE`
+(`flyway_schema_history` is skipped: Flyway locks it while migrating, and it holds only checksums). The schema owner
+(the application and Flyway) keeps full access; any other role sees nothing. Every new PostgreSQL
+migration that creates a table must run `ALTER TABLE … ENABLE ROW LEVEL SECURITY` for it, and
+`PostgresSchemaTests.everyTableHasRowLevelSecurityEnabled` fails in the `backend-postgres` CI job
+when one is missed. MySQL has no RLS; its V10 is a no-op that keeps the version numbers aligned.
+
 ## Python-side payload contracts
 
 The analysis service receives **three distinct schemas**:

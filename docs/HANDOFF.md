@@ -294,8 +294,8 @@ map as `SqlTypes.LONGVARBINARY`.
 
 | Check | Result |
 | --- | --- |
-| Backend (H2) | 207 tests, 0 failures, 1 PostgreSQL-only skip |
-| Backend (PostgreSQL 16) | 207 tests, 0 failures, 0 skipped; Flyway V1–V9 and Hibernate `validate` (includes exam erasure and key rotation) |
+| Backend (H2) | 191 tests, 0 failures, 2 PostgreSQL-only skips (Maven totals from a clean `target/surefire-reports`) |
+| Backend (PostgreSQL 16) | 191 tests, 0 failures, 0 skipped on a fresh database; Flyway V1–V10, Hibernate `validate`, and RLS on every application table |
 | MySQL 8.4 | Fresh database: 10 migrations applied through V9, Hibernate `validate` passed, `/api/health` `UP`; `identity_photo.ciphertext` is `LONGBLOB`, `attempt.duration_minutes` is `INT NOT NULL` |
 | AI | 104 tests, 0 failures |
 | Frontend | ESLint and `tsc --noEmit` clean; 116 tests across 32 files; bundle 371.7 kB gzip (budget 420 kB) |
@@ -476,7 +476,7 @@ examguard/
       service/       access, auth, audit, analysis client, demo seeders
       web/           auth, health, error handling
     src/main/resources/db/migration/
-      mysql/         V1 schema … V6 outbox, V7 account lifecycle, V8 duration snapshot, V9 identity photo
+      mysql/         V1 schema … V7 account lifecycle, V8 duration snapshot, V9 identity photo, V10 row level security
       postgresql/    same versions as MySQL
     src/main/resources/templates/reports/   Thymeleaf report templates
     src/test/        API, isolation, grading, strike, scope, report and workflow tests
@@ -535,6 +535,8 @@ examguard/
 
 - Domain-only activity. No URLs with paths, page titles, page text, keystrokes or screenshots.
 - Store timestamps in UTC (`Instant` in Java, timezone-aware datetimes in Python).
+- Every PostgreSQL migration that creates a table enables row level security on it (V10 covers the
+  existing tables; `PostgresSchemaTests` enforces it).
 - Persist `model_version` and `input_hash` for reproducibility.
 - Audit every staff mutation and every decision.
 
