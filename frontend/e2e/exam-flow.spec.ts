@@ -36,7 +36,7 @@ test('student submits the typed demo exam and the lecturer grades it', async ({ 
   const staffPage = await page.context().newPage();
   await staffPage.goto('/login');
   await staffPage.getByLabel('Email').fill('lecturer@examguard.local');
-  await staffPage.getByLabel('Password').fill('Lecturer123!');
+  await staffPage.getByLabel(/^Password/).fill('Lecturer123!');
   await staffPage.getByRole('button', { name: 'Sign in' }).click();
   await expect(staffPage.getByRole('heading', { name: 'Exams' })).toBeVisible();
 
@@ -82,7 +82,7 @@ test('focus losses raise strikes and the third one terminates the attempt', asyn
 test('the student account downloads the released PDF report', async ({ page }) => {
   await page.goto('/student');
   await page.getByLabel('Email').fill('student@examguard.local');
-  await page.getByLabel('Password').fill('Student123!');
+  await page.getByLabel(/^Password/).fill('Student123!');
   await page.getByRole('button', { name: 'Sign in' }).click();
 
   await expect(page.getByRole('heading', { name: /Welcome, Demo Student/ })).toBeVisible();

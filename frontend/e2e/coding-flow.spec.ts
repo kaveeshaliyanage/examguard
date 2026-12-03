@@ -10,7 +10,7 @@ import { completePreflight, DEMO_PIN } from './support/preflight';
 async function signInStudent(page: Page) {
   await page.goto('/student');
   await page.getByLabel('Email').fill('student@examguard.local');
-  await page.getByLabel('Password').fill('Student123!');
+  await page.getByLabel(/^Password/).fill('Student123!');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: /Welcome, Demo Student/ })).toBeVisible();
 }
@@ -44,7 +44,7 @@ test('student submits a coding answer and the judge marks every test', async ({ 
   const staffPage = await page.context().newPage();
   await staffPage.goto('/login');
   await staffPage.getByLabel('Email').fill('lecturer@examguard.local');
-  await staffPage.getByLabel('Password').fill('Lecturer123!');
+  await staffPage.getByLabel(/^Password/).fill('Lecturer123!');
   await staffPage.getByRole('button', { name: 'Sign in' }).click();
   await expect(staffPage.getByRole('heading', { name: 'Exams' })).toBeVisible();
 
