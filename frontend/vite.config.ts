@@ -11,8 +11,14 @@ export default defineConfig(({ mode }) => {
       'VITE_API_BASE must be the absolute HTTPS API URL ending in /api, e.g. https://examguard-api.onrender.com/api',
     );
   }
+  // The sign-in hint lists the seeded demo accounts. They exist only where demo data is seeded
+  // (local dev and the compose stack), never on Vercel; VITE_SHOW_DEMO_ACCOUNTS overrides either way.
+  const showDemoAccounts = (env.VITE_SHOW_DEMO_ACCOUNTS ?? (process.env.VERCEL ? 'false' : 'true')) === 'true';
   return {
     plugins: [react()],
+    define: {
+      __SHOW_DEMO_ACCOUNTS__: JSON.stringify(showDemoAccounts),
+    },
     server: {
       port: 5173,
       proxy: {

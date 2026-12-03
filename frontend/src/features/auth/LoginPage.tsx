@@ -11,6 +11,8 @@ import type { FormEvent } from 'react';
 import { Link as RouterLink, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../AuthProvider';
 import { ApiError } from '../../api/client';
+import { PasswordField } from '../../components/PasswordField';
+import { SLOW_SERVER_MESSAGE, useSlowNotice, useWakeApi } from '../../lib/serverWake';
 
 interface LoginState {
   from?: string;
@@ -25,6 +27,8 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const slow = useSlowNotice(busy);
+  useWakeApi();
 
   if (session) {
     return <Navigate to={from} replace />;
@@ -57,6 +61,11 @@ export function LoginPage() {
             </Typography>
           </Box>
           {error ? <Alert severity="error">{error}</Alert> : null}
+          {slow ? (
+            <Alert severity="info" role="status">
+              {SLOW_SERVER_MESSAGE}
+            </Alert>
+          ) : null}
           <TextField
             label="Email"
             type="email"
@@ -66,9 +75,8 @@ export function LoginPage() {
             required
             fullWidth
           />
-          <TextField
+          <PasswordField
             label="Password"
-            type="password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             autoComplete="current-password"
@@ -81,10 +89,12 @@ export function LoginPage() {
           <Link component={RouterLink} to="/forgot-password" variant="body2" sx={{ alignSelf: 'center' }}>
             Forgot password?
           </Link>
-          <Typography variant="caption" color="text.secondary">
-            Demo accounts: lecturer@examguard.local / Lecturer123! · reviewer@examguard.local /
-            Reviewer123! · admin@examguard.local / Admin123!
-          </Typography>
+          {__SHOW_DEMO_ACCOUNTS__ ? (
+            <Typography variant="caption" color="text.secondary">
+              Demo accounts: lecturer@examguard.local / Lecturer123! · reviewer@examguard.local /
+              Reviewer123! · admin@examguard.local / Admin123!
+            </Typography>
+          ) : null}
           <Typography variant="caption" color="text.secondary">
             Review priority is not a finding of misconduct.
           </Typography>

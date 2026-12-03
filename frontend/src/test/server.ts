@@ -14,6 +14,7 @@ export const handlers = [
   }),
   http.post('/api/public/join', () => HttpResponse.json(joinResponse)),
   http.post('/api/auth/logout', () => new HttpResponse(null, { status: 204 })),
+  http.get('/api/health', () => HttpResponse.json({ status: 'UP' })),
 ];
 
 export const server = setupServer(...handlers);
