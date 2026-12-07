@@ -32,6 +32,10 @@ public class AnalysisRun {
     @Column(name = "input_hash")
     private String inputHash;
 
+    /** SHA-256 of the learned-model bundle that served this run; null when rules scored it. */
+    @Column(name = "model_bundle_sha256", length = 64)
+    private String modelBundleSha256;
+
     @Column(columnDefinition = "text")
     private String error;
 

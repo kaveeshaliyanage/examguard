@@ -20,6 +20,8 @@ import tarfile
 from pathlib import Path
 
 from ..research.adapters.paws import PAWS_DATASET
+from ..research.adapters.semeval import SEMEVAL_DATASET
+from ..research.authorship_benchmark import GUTENBERG_DATASET
 from ..research.provenance import ensure_kaggle_allowed, sha256_file
 from ..research.schema import ResearchManifest, validate_no_forbidden_fields
 from ..research.tracking import (
@@ -35,12 +37,17 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 AI_ROOT = REPO_ROOT / "ai"
 NOTEBOOK_TEMPLATE = REPO_ROOT / "kaggle" / "notebooks" / "train_fusion.ipynb"
 BENCHMARK_NOTEBOOK_TEMPLATE = REPO_ROOT / "kaggle" / "notebooks" / "paws_benchmark.ipynb"
+EXTERNAL_NOTEBOOK_TEMPLATE = REPO_ROOT / "kaggle" / "notebooks" / "external_benchmarks.ipynb"
 
 DATASET_SLUG = "examguard-synthetic-fusion-rows"
 MODELS_SLUG = "examguard-fusion-models"
 NOTEBOOK_SLUG = "examguard-train-fusion"
 BENCHMARK_CODE_SLUG = "examguard-research-code"
 BENCHMARK_NOTEBOOK_SLUG = "examguard-paws-benchmark"
+EXTERNAL_NOTEBOOK_SLUG = "examguard-external-benchmarks"
+# Public inputs of the combined notebook. PAWS-X is fetched inside the notebook from a pinned
+# Hugging Face revision and verified against per-file SHA-256 values.
+EXTERNAL_PUBLIC_DATASETS = [PAWS_DATASET, SEMEVAL_DATASET, GUTENBERG_DATASET]
 
 
 def _without_cache(info: tarfile.TarInfo) -> tarfile.TarInfo | None:
@@ -326,11 +333,44 @@ def publish_benchmark_notebook(code_dataset_ref: str, build_dir: Path) -> str:
     return f"{owner}/{BENCHMARK_NOTEBOOK_SLUG}"
 
 
+def publish_external_notebook(code_dataset_ref: str, build_dir: Path, *, gpu: bool = False) -> str:
+    """Push the combined external-benchmark notebook (public data + private code snapshot)."""
+    owner = username()
+    build_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(EXTERNAL_NOTEBOOK_TEMPLATE, build_dir / "external_benchmarks.ipynb")
+    metadata = {
+        "id": f"{owner}/{EXTERNAL_NOTEBOOK_SLUG}",
+        "title": "ExamGuard external benchmarks",
+        "code_file": "external_benchmarks.ipynb",
+        "language": "python",
+        "kernel_type": "notebook",
+        "is_private": True,
+        "enable_gpu": gpu,
+        "enable_tpu": False,
+        "enable_internet": True,
+        "dataset_sources": [*EXTERNAL_PUBLIC_DATASETS, code_dataset_ref],
+        "competition_sources": [],
+        "kernel_sources": [],
+        "model_sources": [],
+    }
+    write_json(build_dir / "kernel-metadata.json", metadata)
+    _run("kernels", "push", "-p", str(build_dir))
+    return f"{owner}/{EXTERNAL_NOTEBOOK_SLUG}"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Kaggle publishing helpers")
     parser.add_argument(
         "command",
-        choices=["dataset", "models", "notebook", "benchmark-code", "benchmark-notebook", "whoami"],
+        choices=[
+            "dataset",
+            "models",
+            "notebook",
+            "benchmark-code",
+            "benchmark-notebook",
+            "external-notebook",
+            "whoami",
+        ],
     )
     parser.add_argument("--data", type=Path, default=AI_ROOT / "data")
     parser.add_argument("--models", type=Path, default=AI_ROOT / "models")
@@ -338,6 +378,7 @@ def main() -> None:
     parser.add_argument("--dataset", default=None, help="dataset ref for the notebook")
     parser.add_argument("--code-dataset", default=None, help="research-code dataset ref for the benchmark notebook")
     parser.add_argument("--message", default="refresh synthetic training rows")
+    parser.add_argument("--gpu", action="store_true", help="request a GPU for external-notebook")
     args = parser.parse_args()
 
     if args.command == "whoami":
@@ -348,6 +389,10 @@ def main() -> None:
         print(publish_models(args.models, args.build / "models", args.message))
     elif args.command == "benchmark-code":
         print(publish_benchmark_code(args.build / "benchmark-code", args.message))
+    elif args.command == "external-notebook":
+        if not args.code_dataset:
+            raise SystemExit("--code-dataset <owner>/<slug> is required")
+        print(publish_external_notebook(args.code_dataset, args.build / "external-notebook", gpu=args.gpu))
     elif args.command == "benchmark-notebook":
         if not args.code_dataset:
             raise SystemExit("--code-dataset <owner>/<slug> is required")

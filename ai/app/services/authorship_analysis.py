@@ -12,6 +12,7 @@ import time
 from ..authorship.classifier import AUTHORSHIP_SCORE_CAP, score_features
 from ..authorship.features import extract_features
 from ..config import settings
+from ..model_identity import current_identity
 from ..features.text import normalize
 from ..schemas import (
     AuthorshipFinding,
@@ -60,6 +61,7 @@ def analyze_authorship(request: AuthorshipRequest) -> AuthorshipResponse:
                     summary=authorship_summary(result, features),
                     features=features,
                     evidence=authorship_evidence(result, features),
+                    explanation=result.explanation,
                 )
             )
 
@@ -68,7 +70,7 @@ def analyze_authorship(request: AuthorshipRequest) -> AuthorshipResponse:
 
     elapsed = round((time.perf_counter() - started) * 1000, 2)
     return AuthorshipResponse(
-        modelVersion=request.modelVersion,
+        modelVersion=current_identity()["modelVersion"],
         findings=findings,
         stats={
             "kind": "authorship",
@@ -81,6 +83,8 @@ def analyze_authorship(request: AuthorshipRequest) -> AuthorshipResponse:
             "bandCeiling": "MEDIUM",
             "fusionMode": "learned" if settings.use_learned_fusion else "rules",
             "learnedApplied": learned_used,
+            "modelIdentity": current_identity(),
+            "requestedModelVersion": request.modelVersion,
             "elapsedMs": elapsed,
         },
     )

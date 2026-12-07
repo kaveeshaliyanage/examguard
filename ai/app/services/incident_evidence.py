@@ -18,7 +18,7 @@ def incident_evidence(
         evidence.append(
             Evidence(
                 source="ACTIVITY",
-                weight=fusion.contributions.get("prohibited", 0.0),
+                weight=fusion.rule_weight("prohibited"),
                 detail=(
                     f"{len(features.prohibited)} visit(s) to prohibited domain(s): "
                     + ", ".join(f"{domain} ({count})" for domain, count in domains.items())
@@ -47,7 +47,7 @@ def incident_evidence(
         evidence.append(
             Evidence(
                 source="ANSWER_CHANGE",
-                weight=fusion.contributions.get("correlated", 0.0),
+                weight=fusion.rule_weight("correlated"),
                 questionId=features.correlated[0].questionId,
                 detail=f"Answer changes followed flagged visits: {changes}.",
                 metadata={
@@ -70,7 +70,7 @@ def incident_evidence(
         evidence.append(
             Evidence(
                 source="PATTERN",
-                weight=fusion.contributions.get("repeat", 0.0),
+                weight=fusion.rule_weight("repeat"),
                 detail=f"Repeated access across {len(distinct)} distinct prohibited domains.",
                 metadata={"domains": sorted(distinct)},
             )
@@ -81,7 +81,7 @@ def incident_evidence(
         evidence.append(
             Evidence(
                 source="ACTIVITY",
-                weight=fusion.contributions.get("unclassified", 0.0),
+                weight=fusion.rule_weight("unclassified"),
                 detail=(
                     "Unclassified domain(s) observed: "
                     + ", ".join(f"{domain} ({count})" for domain, count in domains.items())

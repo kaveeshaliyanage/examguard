@@ -39,6 +39,8 @@ from ..authorship.classifier import (
 from ..authorship.features import AUTHORSHIP_FEATURE_ORDER
 from .authorship_eval import auroc, expected_calibration_error, tpr_at_fpr
 from .authorship_export import row_id, write_jsonl
+from ..explain import linear_parameters
+from ..model_identity import feature_order_sha256, sha256_file
 
 SPLIT_FRACTIONS = (0.7, 0.15, 0.15)
 
@@ -181,7 +183,9 @@ def train_authorship(
         StandardScaler(),
         LogisticRegression(max_iter=4000, class_weight="balanced", random_state=seed),
     )
-    model = CalibratedClassifierCV(estimator, method="sigmoid", cv=3)
+    # ensemble=False: one logistic model plus one cross-validated sigmoid calibrator, so the
+    # calibrated log-odds decompose exactly into per-feature contributions (app.explain).
+    model = CalibratedClassifierCV(estimator, method="sigmoid", cv=3, ensemble=False)
     model.fit(x_train, y_train)
     if list(model.classes_) != [0, 1]:
         raise SystemExit(f"authorship: unexpected class order {model.classes_}")
@@ -198,7 +202,11 @@ def train_authorship(
         "kind": "authorship",
         "trainedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "featureOrder": feature_order,
-        "estimator": "CalibratedClassifierCV(StandardScaler+LogisticRegression, sigmoid)",
+        "estimator": "CalibratedClassifierCV(StandardScaler+LogisticRegression, sigmoid, ensemble=False)",
+        "artifactSha256": sha256_file(out_dir / "authorship.joblib"),
+        "featureOrderSha256": feature_order_sha256(feature_order),
+        "explanation": "EXACT_LOG_ODDS" if linear_parameters(model) else "UNAVAILABLE",
+        "linearModel": linear_parameters(model),
         "sklearnVersion": sklearn.__version__,
         "numpyVersion": np.__version__,
         "lightgbmVersion": _lightgbm_version(),

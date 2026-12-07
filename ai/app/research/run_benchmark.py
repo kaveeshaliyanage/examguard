@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -18,120 +17,84 @@ from .adapters.paws import (
     load_paws,
     semantic_scores,
 )
-from .metrics import evaluate_scores, select_threshold, threshold_metrics
-from .provenance import build_manifest, ensure_kaggle_allowed, write_manifest
-from .scoring import baseline_scores, coverage_report
-from .splits import official_split
-from .tracking import (
-    finalize_bundle,
-    log_bundle,
-    log_metrics,
-    tracked_run,
-    verify_bundle,
-    write_environment,
-    write_environment_lock,
-    write_json,
+from .adapters.pawsx import (
+    PAWSX_ATTRIBUTION,
+    PAWSX_LANGUAGES,
+    PAWSX_LICENSE,
+    PAWSX_SOURCE,
+    download_pawsx,
+    load_pawsx,
+    train_sample,
 )
+from .adapters.semeval import (
+    SEMEVAL_DATASET,
+    SEMEVAL_EXPECTED_SHA256,
+    TEST_SPLITS,
+    load_semeval,
+    reference_rows,
+)
+from .pair_benchmark import (
+    BENCHMARK_BUDGETS,
+    COMBINED_WEIGHTS,
+    LEARNED_METHODS,
+    evaluate_methods,
+    prepare_out_dir,
+    results_table,
+    write_benchmark_bundle,
+)
+from .provenance import build_manifest, sha256_value
+from .scoring import coverage_report
+from .splits import official_split
 
-AI_ROOT = Path(__file__).resolve().parents[2]
 FEATURE_ORDER = ["lexical", "semantic"]
-BENCHMARK_BUDGETS = ((0.01, "fraction"), (0.05, "fraction"), (0.10, "fraction"), (100, "cases"))
-COMBINED_WEIGHTS = {"lexical": 0.5, "semantic": 0.5}
 WARNING = (
     "PAWS measures paraphrase identification, not exam misconduct, AI use, or proctoring "
     "validity. Ranking budgets are evaluation analogues, not measured reviewer workload."
 )
+SEMEVAL_WARNING = (
+    "SemEval-2013 Task 7 measures agreement between student and reference answers. It is not "
+    "copying, collusion, misconduct, or AI-use data. Results describe whether similarity tracks "
+    "meaning on real short answers, including contradictory hard negatives."
+)
+PAWSX_WARNING = (
+    "PAWS-X measures cross-lingual paraphrase identification on translated Wikipedia sentences. "
+    "It is not exam data. Per-language differences describe feature behaviour, not student groups."
+)
 
 
-def _scores(rows: list[dict], method: str, *, prevalence: float, seed: int) -> list[float] | None:
-    if method == "lexical":
-        return [float(row["features"]["lexical"]) for row in rows]
-    if method == "semantic":
-        if not all(row["semanticAvailable"] for row in rows):
-            return None
-        return [float(row["features"]["semantic"]) for row in rows]
-    if method == "combined":
-        if not all(row["semanticAvailable"] for row in rows):
-            return None
-        return [
-            COMBINED_WEIGHTS["lexical"] * float(row["features"]["lexical"])
-            + COMBINED_WEIGHTS["semantic"] * float(row["features"]["semantic"])
-            for row in rows
-        ]
-    baseline = baseline_scores(rows, method=method, prevalence=prevalence, seed=seed)
-    return [score / 100.0 for score in baseline.scores]
-
-
-def _evaluate_method(
-    method: str,
-    train: list[dict],
-    validation: list[dict],
-    test: list[dict],
-    *,
-    prevalence: float,
-    seed: int,
-    bootstrap_iterations: int,
-) -> dict:
-    validation_scores = _scores(validation, method, prevalence=prevalence, seed=seed)
-    test_scores = _scores(test, method, prevalence=prevalence, seed=seed)
-    if validation_scores is None or test_scores is None:
-        return {
-            "status": "UNAVAILABLE",
-            "reason": "The optional semantic backend is unavailable; install requirements-semantic.txt.",
-        }
-    threshold, validation_f1 = select_threshold(
-        [row["label"] for row in validation], validation_scores, steps=100
-    )
-    validation_report = evaluate_scores(
-        validation,
-        validation_scores,
-        budgets=BENCHMARK_BUDGETS,
-    )
-    test_report = evaluate_scores(
-        test,
-        test_scores,
-        budgets=BENCHMARK_BUDGETS,
-        bootstrap_iterations=bootstrap_iterations,
-        seed=seed,
-    )
+def _config(seed: int, bootstrap_iterations: int, lexical_backend: str, reference: str) -> dict:
     return {
-        "status": "EVALUATED",
-        "scoreSemantics": (
-            "CONSTANT_PREVALENCE_BASELINE"
-            if method == "prevalence"
-            else "DETERMINISTIC_RANDOM_BASELINE"
-            if method == "random"
-            else "SIMILARITY_NOT_PROBABILITY"
-        ),
-        "thresholdSource": "VALIDATION_F1_GRID_0.01_TIE_CLOSEST_TO_0.5",
-        "validation": {
-            "selectedThreshold": threshold,
-            "f1AtSelectedThreshold": validation_f1,
-            "thresholdMetrics": threshold_metrics(
-                [row["label"] for row in validation], validation_scores, threshold
-            ),
-            "ranking": validation_report,
-        },
-        "test": {
-            "thresholdMetrics": threshold_metrics(
-                [row["label"] for row in test], test_scores, threshold
-            ),
-            "ranking": test_report,
-        },
+        "seed": seed,
+        "featureOrder": FEATURE_ORDER,
+        "lexicalBackend": lexical_backend,
+        "lexicalReference": reference,
+        "combinedWeights": COMBINED_WEIGHTS,
+        "learnedMethods": LEARNED_METHODS,
+        "thresholdGridSteps": 100,
+        "thresholdTieBreak": "closest to 0.5, then higher threshold",
+        "rankingBudgets": [{"budget": budget, "unit": unit} for budget, unit in BENCHMARK_BUDGETS],
+        "bootstrapIterations": bootstrap_iterations,
+        "scoreCaps": {},
     }
 
 
-def _model_card(report: dict) -> str:
-    rows = []
-    for method, values in report["methods"].items():
-        if values["status"] != "EVALUATED":
-            rows.append(f"| {method} | unavailable | n/a | n/a |")
-            continue
-        ranking = values["test"]["ranking"]
-        budget = next(item for item in ranking["budgets"] if item["budget"] == 0.01)
-        rows.append(
-            f"| {method} | {ranking['averagePrecision']:.4f} | {ranking['rocAuc']:.4f} | {budget['precision']:.4f} |"
-        )
+def _semantic_block(state: str, required: bool) -> dict:
+    return {"state": state, "model": settings.semantic_model, "required": required}
+
+
+def _tracking_params(seed: int, manifest, split_sha: str, report: dict) -> dict:
+    return {
+        "seed": seed,
+        "datasetId": manifest.datasetId,
+        "datasetVersion": manifest.datasetVersion,
+        "splitSha256": split_sha,
+        "rankingBudgets": json.dumps(report["config"]["rankingBudgets"], sort_keys=True),
+        "combinedWeights": json.dumps(COMBINED_WEIGHTS, sort_keys=True),
+        "semanticModel": settings.semantic_model,
+    }
+
+
+def _paws_model_card(report: dict) -> str:
     files = "\n".join(
         f"- {split}: `{values['file']}` SHA-256 `{values['sha256']}`"
         for split, values in report["dataset"]["files"].items()
@@ -149,24 +112,25 @@ misconduct model and no raw sentence text.
 {files}
 
 Dataset version: `{report['dataset']['datasetVersion']}`
+Semantic model: `{report['semantic']['model']}` (state `{report['semantic']['state']}`)
 
 ## Official test results
 
-| Method | Average precision | ROC AUC | Precision at top 1% |
-| --- | --- | --- | --- |
-{chr(10).join(rows)}
+{results_table(report['methods'], 'TEST')}
 
 Thresholds were selected on the official validation split using a predeclared 0.01 grid and
 never on test rows. Lexical IDF was fit on unique official-training sentences only. Semantic
 scores use the configured pretrained model without fitting on PAWS. The combined method is a
-fixed 50/50 mean, not the production exam fusion policy.
+fixed 50/50 mean. The logistic methods are fitted on official training rows only and are the
+learned-fusion comparison; neither is the production exam fusion policy.
 
 ## Limits
 
 {WARNING}
 
 Conflicting duplicate labels, short sentences, and any cross-split sentence groups are excluded and
-counted in `metrics.json`. Scores are similarities or baselines, not probabilities of misconduct.
+counted in `metrics.json`. Scores are similarities or benchmark-label probabilities, not
+probabilities of misconduct.
 """
 
 
@@ -185,9 +149,7 @@ def run_paws_benchmark(
     dataset = load_paws(data_dir, expected_hashes=PAWS_EXPECTED_SHA256)
     if not dataset.pairs:
         raise SystemExit("PAWS has no scorable pairs after leakage and label-conflict checks")
-    if out_dir.exists() and any(out_dir.iterdir()):
-        raise SystemExit(f"output directory must be empty: {out_dir}")
-    out_dir.mkdir(parents=True, exist_ok=True)
+    prepare_out_dir(out_dir)
 
     train_pairs = [pair for pair in dataset.pairs if pair.split == "TRAIN"]
     lexical, lexical_backend = lexical_scores(dataset.pairs, train_pairs)
@@ -199,21 +161,16 @@ def run_paws_benchmark(
     if split.external:
         raise SystemExit("PAWS official benchmark unexpectedly contains EXTERNAL rows")
 
-    prevalence = sum(row["label"] for row in split.train) / len(split.train)
-    methods = {
-        method: _evaluate_method(
-            method,
-            split.train,
-            split.validation,
-            split.test,
-            prevalence=prevalence,
-            seed=seed,
-            bootstrap_iterations=bootstrap_iterations,
-        )
-        for method in ("lexical", "semantic", "combined", "prevalence", "random")
-    }
+    methods = evaluate_methods(
+        split.train,
+        split.validation,
+        {"TEST": split.test},
+        seed=seed,
+        bootstrap_iterations=bootstrap_iterations,
+        subgroup_fields=("answerLengthBand",),
+    )
     report = {
-        "schemaVersion": "1.0",
+        "schemaVersion": "1.1",
         "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "dataset": dataset.provenance,
         "split": {
@@ -227,23 +184,8 @@ def run_paws_benchmark(
         },
         "audit": dataset.audit,
         "coverage": coverage_report(rows),
-        "semantic": {
-            "state": semantic_state,
-            "model": settings.semantic_model,
-            "required": require_semantic,
-        },
-        "config": {
-            "seed": seed,
-            "featureOrder": FEATURE_ORDER,
-            "lexicalBackend": lexical_backend,
-            "lexicalReference": "unique official-training sentences",
-            "combinedWeights": COMBINED_WEIGHTS,
-            "thresholdGridSteps": 100,
-            "thresholdTieBreak": "closest to 0.5, then higher threshold",
-            "rankingBudgets": [{"budget": budget, "unit": unit} for budget, unit in BENCHMARK_BUDGETS],
-            "bootstrapIterations": bootstrap_iterations,
-            "scoreCaps": {},
-        },
+        "semantic": _semantic_block(semantic_state, require_semantic),
+        "config": _config(seed, bootstrap_iterations, lexical_backend, "unique official-training sentences"),
         "methods": methods,
         "warning": WARNING,
     }
@@ -275,86 +217,404 @@ def run_paws_benchmark(
         score_caps={},
         warning=WARNING,
     )
-    ensure_kaggle_allowed(manifest)
-    write_json(out_dir / "metrics.json", report)
-    write_json(out_dir / "split.json", split.manifest)
-    write_manifest(out_dir / "research-manifest.json", manifest)
-    (out_dir / "MODEL_CARD.md").write_text(_model_card(report), encoding="utf-8")
-    write_environment(out_dir / "environment.json")
-    write_environment_lock(out_dir / "environment-lock.txt")
-    for name in ("requirements.txt", "requirements-research.txt"):
-        shutil.copy2(AI_ROOT / name, out_dir / name)
-    artifacts = {
-        "metrics.json": "metrics",
-        "split.json": "split",
-        "research-manifest.json": "provenance",
-        "MODEL_CARD.md": "model_card",
-        "environment.json": "environment",
-        "environment-lock.txt": "requirements",
-        "requirements.txt": "requirements",
-        "requirements-research.txt": "requirements",
-    }
-    bundle = finalize_bundle(out_dir, artifacts)
-    assert verify_bundle(out_dir) == bundle
-
-    tracking_path = None
-    if track:
-        with tracked_run(
-            "paws-official",
-            params={
-                "seed": seed,
-                "datasetId": manifest.datasetId,
-                "datasetVersion": manifest.datasetVersion,
-                "splitSha256": split.manifest["sha256"],
-                "rankingBudgets": json.dumps(report["config"]["rankingBudgets"], sort_keys=True),
-                "combinedWeights": json.dumps(COMBINED_WEIGHTS, sort_keys=True),
-            },
-            tags={"intendedUse": "PUBLIC_BENCHMARK", "dataset": PAWS_DATASET},
-        ) as run_id:
-            log_metrics({"methods": methods, "coverage": report["coverage"]})
-            log_bundle(out_dir)
-        tracking_path = out_dir.parent / f"{out_dir.name}.tracking.json"
-        write_json(tracking_path, {"runId": run_id, "bundleSha256": bundle["sha256"]})
-
+    written = write_benchmark_bundle(
+        out_dir,
+        report=report,
+        split_manifest=split.manifest,
+        manifest=manifest,
+        model_card=_paws_model_card(report),
+        track=track,
+        run_name="paws-official",
+        params=_tracking_params(seed, manifest, split.manifest["sha256"], report),
+        tags={"intendedUse": "PUBLIC_BENCHMARK", "dataset": PAWS_DATASET},
+    )
     return {
         "outDir": str(out_dir),
         "datasetVersion": manifest.datasetVersion,
-        "bundleSha256": bundle["sha256"],
+        "bundleSha256": written["bundle"]["sha256"],
         "semanticState": semantic_state,
-        "trackingFile": str(tracking_path) if tracking_path else None,
+        "trackingFile": written["trackingFile"],
         "methods": methods,
     }
 
 
+def _split_manifest(rows: list[dict], split_names: list[str], rule: str) -> dict:
+    membership = {
+        name: sorted(row["unitId"] for row in rows if row["split"] == name) for name in split_names
+    }
+    return {
+        "schemaVersion": "1.0",
+        "splitBy": rule,
+        "rowCounts": {name: len(ids) for name, ids in membership.items()},
+        "membershipSha256": {name: sha256_value(ids) for name, ids in membership.items()},
+        "sha256": sha256_value(membership),
+    }
+
+
+def _semeval_model_card(report: dict) -> str:
+    tables = "\n\n".join(
+        f"### {name}\n\n{results_table(report['methods'], name)}" for name in TEST_SPLITS
+    )
+    files = "\n".join(
+        f"- {split}: `{values['file']}` SHA-256 `{values['sha256']}`"
+        for split, values in report["dataset"]["files"].items()
+    )
+    return f"""# SemEval-2013 Task 7 (SciEntsBank) reference-agreement benchmark
+
+## Intended use
+
+Private, benchmark-only evaluation of whether ExamGuard's lexical and semantic similarity
+features track the meaning of real student short answers. Positive = the official
+`correct` label; every other category is negative. Not misconduct data.
+
+Attribution: {report['dataset']['attribution']}
+Licence: {report['dataset']['license']} (Kaggle copy `{SEMEVAL_DATASET}`); not redistributed.
+
+## Source files
+
+{files}
+
+## Splits
+
+- TRAIN / VALIDATION: official training questions, 20% of whole questions held out for
+  validation by seeded hash (no question spans both).
+- TEST_UNSEEN_ANSWERS: new answers to training questions (official).
+- TEST_UNSEEN_QUESTIONS: new questions from training modules (official).
+- TEST_UNSEEN_DOMAINS: modules never seen in training (official).
+
+Thresholds come from VALIDATION only; logistic models are fitted on TRAIN only.
+
+## Results
+
+{tables}
+
+`metrics.json` also reports, per label category, how often each method accepts an answer at its
+validation threshold. Acceptance of `contradictory` answers is the hard-negative failure mode.
+
+## Limits
+
+{SEMEVAL_WARNING}
+"""
+
+
+def run_semeval_benchmark(
+    data_dir: Path,
+    out_dir: Path,
+    *,
+    seed: int = 7,
+    bootstrap_iterations: int = 200,
+    track: bool = False,
+    require_semantic: bool = False,
+) -> dict:
+    dataset = load_semeval(data_dir, expected_hashes=SEMEVAL_EXPECTED_SHA256, seed=seed)
+    prepare_out_dir(out_dir)
+    answers = dataset.answers
+    train_answers = [answer for answer in answers if answer.split == "TRAIN"]
+    lexical, lexical_backend = lexical_scores(answers, train_answers)
+    semantic, semantic_state = semantic_scores(answers)
+    if require_semantic and semantic is None:
+        raise SystemExit("semantic scoring is required but unavailable; install requirements-semantic.txt")
+    rows = reference_rows(answers, lexical, semantic)
+    by_split = {name: [row for row in rows if row["split"] == name] for name in ("TRAIN", "VALIDATION", *TEST_SPLITS)}
+    tests = {name: by_split[name] for name in TEST_SPLITS}
+    methods = evaluate_methods(
+        by_split["TRAIN"],
+        by_split["VALIDATION"],
+        tests,
+        seed=seed,
+        bootstrap_iterations=bootstrap_iterations,
+        subgroup_fields=("subject", "answerLengthBand"),
+        primary_test="TEST_UNSEEN_DOMAINS",
+        category_field="labelCategory",
+    )
+    hard_negatives = {
+        method: {name: result["acceptanceByCategory"] for name, result in values["tests"].items()}
+        for method, values in methods.items()
+        if values["status"] == "EVALUATED"
+    }
+    split_manifest = _split_manifest(rows, ["TRAIN", "VALIDATION", *TEST_SPLITS], "official+question-grouped-validation")
+    report = {
+        "schemaVersion": "1.1",
+        "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "dataset": dataset.provenance,
+        "split": {"sha256": split_manifest["sha256"], "rowCounts": split_manifest["rowCounts"]},
+        "audit": dataset.audit,
+        "coverage": coverage_report(rows),
+        "semantic": _semantic_block(semantic_state, require_semantic),
+        "config": _config(seed, bootstrap_iterations, lexical_backend, "official training-split reference and student answers"),
+        "methods": methods,
+        "hardNegativeAcceptance": hard_negatives,
+        "warning": SEMEVAL_WARNING,
+    }
+    manifest_rows = rows + [
+        {
+            "unitId": item["unitId"],
+            "kind": "PAIR",
+            "split": item["split"],
+            "label": item["label"],
+            "scorable": False,
+            "exclusionReason": item["reason"],
+        }
+        for item in dataset.excluded
+    ]
+    manifest = build_manifest(
+        dataset_id=dataset.provenance["datasetId"],
+        intended_use="PUBLIC_BENCHMARK",
+        source=SEMEVAL_DATASET,
+        license=dataset.provenance["license"],
+        dataset_version=dataset.provenance["datasetVersion"],
+        rows=manifest_rows,
+        feature_order=FEATURE_ORDER,
+        code_commit=None,
+        config=report["config"],
+        split_manifest=split_manifest,
+        group_fields=["cohort"],
+        semantic_backend=semantic_state,
+        semantic_model=settings.semantic_model,
+        score_caps={},
+        warning=SEMEVAL_WARNING,
+    )
+    written = write_benchmark_bundle(
+        out_dir,
+        report=report,
+        split_manifest=split_manifest,
+        manifest=manifest,
+        model_card=_semeval_model_card(report),
+        track=track,
+        run_name="semeval-sag-official",
+        params=_tracking_params(seed, manifest, split_manifest["sha256"], report),
+        tags={"intendedUse": "PUBLIC_BENCHMARK", "dataset": SEMEVAL_DATASET},
+    )
+    return {
+        "outDir": str(out_dir),
+        "datasetVersion": manifest.datasetVersion,
+        "bundleSha256": written["bundle"]["sha256"],
+        "semanticState": semantic_state,
+        "trackingFile": written["trackingFile"],
+        "methods": methods,
+    }
+
+
+def _pawsx_model_card(report: dict) -> str:
+    per_language = "\n\n".join(
+        f"### {language}\n\n{results_table(values['methods'], 'TEST')}"
+        for language, values in report["languages"].items()
+    )
+    return f"""# PAWS-X cross-lingual paraphrase benchmark
+
+## Intended use
+
+Benchmark-only evidence for the "subgroup by language" question: does ExamGuard's lexical and
+semantic similarity rank paraphrases equally well across languages? Not exam data.
+
+Attribution: {PAWSX_ATTRIBUTION}
+Source: `{PAWSX_SOURCE}`; licence: {PAWSX_LICENSE}.
+Semantic model: `{report['semantic']['model']}` (state `{report['semantic']['state']}`).
+
+## Protocol
+
+- Official per-language train/validation/test files, each pinned by SHA-256.
+- Lexical IDF per language from that language's training sentences only.
+- Logistic baselines fitted on a deterministic {report['config']['trainSample']}-pair training sample per
+  language; thresholds from validation only; test scored once.
+- The pooled run fits one model across languages and reports a global review queue with a
+  language subgroup breakdown (`metrics.json` → `pooled`).
+
+## Per-language official test results
+
+{per_language}
+
+## Pooled (all languages, one global queue)
+
+{results_table(report['pooled']['methods'], 'TEST')}
+
+## Limits
+
+{PAWSX_WARNING} The training split is machine-translated. Character counts used for length bands
+are not comparable across scripts.
+"""
+
+
+def run_pawsx_benchmark(
+    data_dir: Path,
+    out_dir: Path,
+    *,
+    languages=PAWSX_LANGUAGES,
+    seed: int = 7,
+    bootstrap_iterations: int = 200,
+    track: bool = False,
+    require_semantic: bool = False,
+    download: bool = False,
+    sample_size: int = 10000,
+    expected_hashes: dict | None = None,
+) -> dict:
+    if download:
+        download_pawsx(data_dir, languages=languages)
+    dataset = load_pawsx(data_dir, languages=languages, expected_hashes=expected_hashes)
+    prepare_out_dir(out_dir)
+    languages_report = {}
+    pooled = {"TRAIN": [], "VALIDATION": [], "TEST": []}
+    all_rows: list[dict] = []
+    excluded: list[dict] = []
+    semantic_state = "unavailable"
+    lexical_backend = "empty"
+    for language, data in dataset.languages.items():
+        train_all = [pair for pair in data.pairs if pair.split == "TRAIN"]
+        train = train_sample(train_all, sample_size, seed)
+        scored = train + [pair for pair in data.pairs if pair.split != "TRAIN"]
+        lexical, lexical_backend = lexical_scores(scored, train_all)
+        semantic, semantic_state = semantic_scores(scored)
+        if require_semantic and semantic is None:
+            raise SystemExit("semantic scoring is required but unavailable; install requirements-semantic.txt")
+        rows = benchmark_rows(scored, lexical, semantic, source=PAWSX_SOURCE, license=PAWSX_LICENSE)
+        split = official_split(rows, group_fields=["sourceGroupId"], split_field="split")
+        methods = evaluate_methods(
+            split.train,
+            split.validation,
+            {"TEST": split.test},
+            seed=seed,
+            bootstrap_iterations=bootstrap_iterations,
+            subgroup_fields=("answerLengthBand",),
+        )
+        languages_report[language] = {
+            "dataset": data.provenance,
+            "audit": data.audit,
+            "trainRowsAvailable": len(train_all),
+            "trainRowsUsed": len(split.train),
+            "split": {"sha256": split.manifest["sha256"]},
+            "methods": methods,
+        }
+        pooled["TRAIN"].extend(split.train)
+        pooled["VALIDATION"].extend(split.validation)
+        pooled["TEST"].extend(split.test)
+        all_rows.extend(rows)
+        excluded.extend(
+            {
+                "unitId": f"pawsx-{language}-excluded:{item['sourceId']}:{item['pairSha256'][:20]}",
+                "kind": "PAIR",
+                "split": item["split"],
+                "label": item["label"],
+                "scorable": False,
+                "exclusionReason": item["reason"],
+            }
+            for item in data.excluded
+        )
+
+    pooled_methods = evaluate_methods(
+        pooled["TRAIN"],
+        pooled["VALIDATION"],
+        {"TEST": pooled["TEST"]},
+        seed=seed,
+        bootstrap_iterations=bootstrap_iterations,
+        subgroup_fields=("language", "answerLengthBand"),
+    )
+    config = _config(seed, bootstrap_iterations, lexical_backend, "per-language official-training sentences")
+    config["trainSample"] = sample_size
+    split_manifest = _split_manifest(all_rows, ["TRAIN", "VALIDATION", "TEST"], "official-per-language")
+    report = {
+        "schemaVersion": "1.1",
+        "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "dataset": dataset.provenance,
+        "split": {"sha256": split_manifest["sha256"], "rowCounts": split_manifest["rowCounts"]},
+        "coverage": coverage_report(all_rows),
+        "semantic": _semantic_block(semantic_state, require_semantic),
+        "config": config,
+        "languages": languages_report,
+        "pooled": {"methods": pooled_methods},
+        "methods": pooled_methods,
+        "warning": PAWSX_WARNING,
+    }
+    manifest = build_manifest(
+        dataset_id=dataset.provenance["datasetId"],
+        intended_use="PUBLIC_BENCHMARK",
+        source=PAWSX_SOURCE,
+        license=PAWSX_LICENSE,
+        dataset_version=dataset.provenance["datasetVersion"],
+        rows=all_rows + excluded,
+        feature_order=FEATURE_ORDER,
+        code_commit=None,
+        config=config,
+        split_manifest=split_manifest,
+        group_fields=["sourceGroupId"],
+        semantic_backend=semantic_state,
+        semantic_model=settings.semantic_model,
+        score_caps={},
+        warning=PAWSX_WARNING,
+    )
+    written = write_benchmark_bundle(
+        out_dir,
+        report=report,
+        split_manifest=split_manifest,
+        manifest=manifest,
+        model_card=_pawsx_model_card(report),
+        track=track,
+        run_name="paws-x-official",
+        params=_tracking_params(seed, manifest, split_manifest["sha256"], report),
+        tags={"intendedUse": "PUBLIC_BENCHMARK", "dataset": PAWSX_SOURCE},
+    )
+    return {
+        "outDir": str(out_dir),
+        "datasetVersion": manifest.datasetVersion,
+        "bundleSha256": written["bundle"]["sha256"],
+        "semanticState": semantic_state,
+        "trackingFile": written["trackingFile"],
+        "methods": pooled_methods,
+    }
+
+
+DEFAULT_DATA_DIRS = {
+    "paws": Path("build/datasets/paws"),
+    "paws-x": Path("build/datasets/paws-x"),
+    "semeval-sag": Path("build/datasets/semeval-sag"),
+}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run a benchmark-only external pair evaluation")
-    parser.add_argument("--dataset", choices=["paws", "semeval-sag"], default="paws")
+    parser.add_argument("--dataset", choices=sorted(DEFAULT_DATA_DIRS), default="paws")
     parser.add_argument("--split", choices=["official"], default="official")
-    parser.add_argument("--data-dir", type=Path, default=Path("build/datasets/paws"))
+    parser.add_argument("--data-dir", type=Path, default=None)
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--download", action="store_true")
     parser.add_argument("--track", action="store_true")
     parser.add_argument("--require-semantic", action="store_true")
     parser.add_argument("--bootstrap-iterations", type=int, default=200)
     parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--languages", default=",".join(PAWSX_LANGUAGES), help="PAWS-X languages")
+    parser.add_argument("--train-sample", type=int, default=10000, help="PAWS-X training pairs per language")
     args = parser.parse_args()
-    if args.dataset == "semeval-sag":
-        raise SystemExit("SemEval SAG is blocked pending explicit DbCL-1.0 licence review")
     if args.bootstrap_iterations < 0:
         raise SystemExit("bootstrap iterations must be non-negative")
+    data_dir = args.data_dir or DEFAULT_DATA_DIRS[args.dataset]
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    out_dir = args.out or Path("research/reports") / f"paws-{stamp}"
-    result = run_paws_benchmark(
-        args.data_dir,
-        out_dir,
-        seed=args.seed,
-        bootstrap_iterations=args.bootstrap_iterations,
-        track=args.track,
-        require_semantic=args.require_semantic,
-        download=args.download,
-    )
+    out_dir = args.out or Path("research/reports") / f"{args.dataset}-{stamp}"
+    common = {
+        "seed": args.seed,
+        "bootstrap_iterations": args.bootstrap_iterations,
+        "track": args.track,
+        "require_semantic": args.require_semantic,
+    }
+    if args.dataset == "paws":
+        result = run_paws_benchmark(data_dir, out_dir, download=args.download, **common)
+    elif args.dataset == "semeval-sag":
+        if args.download:
+            raise SystemExit("download SemEval with the Kaggle CLI; see kaggle/README.md")
+        result = run_semeval_benchmark(data_dir, out_dir, **common)
+    else:
+        languages = tuple(language.strip() for language in args.languages.split(",") if language.strip())
+        unknown = set(languages) - set(PAWSX_LANGUAGES)
+        if unknown:
+            raise SystemExit(f"unknown PAWS-X languages: {sorted(unknown)}")
+        result = run_pawsx_benchmark(
+            data_dir,
+            out_dir,
+            languages=languages,
+            download=args.download,
+            sample_size=args.train_sample,
+            **common,
+        )
     summary = {
-        "dataset": "paws",
+        "dataset": args.dataset,
         "datasetVersion": result["datasetVersion"],
         "outDir": result["outDir"],
         "bundleSha256": result["bundleSha256"],

@@ -8,6 +8,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 
 from .config import settings
 from .features.semantic import status as semantic_status
+from .model_identity import current_identity
 from .schemas import (
     AnalysisResponse,
     AuthorshipRequest,
@@ -47,9 +48,11 @@ def require_token(x_analysis_token: str | None = Header(default=None)) -> None:
 
 @app.get("/health", response_model=HealthResponse)
 def health() -> HealthResponse:
+    identity = current_identity()
     return HealthResponse(
         status="UP",
-        modelVersion=settings.model_version,
+        modelVersion=identity["modelVersion"],
+        bundleSha256=identity["bundleSha256"],
         semanticAvailable=semantic_status() == "ready",
         authorshipAvailable=True,
         authorshipScoreCap=54.0,

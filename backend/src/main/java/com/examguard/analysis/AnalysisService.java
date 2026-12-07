@@ -132,18 +132,33 @@ public class AnalysisService {
                     .forEach(findings::add);
         }
         String modelVersion = pairs.modelVersion() == null ? DEFAULT_MODEL_VERSION : pairs.modelVersion();
+        String bundleSha256 = bundleSha256(pairs.stats());
 
         Integer created = transaction.execute(status ->
-                complete(examId, runId, findings, modelVersion));
+                complete(examId, runId, findings, modelVersion, bundleSha256));
         return view(runId, created == null ? 0 : created);
     }
 
-    private int complete(Long examId, Long runId, List<FindingResult> findings, String modelVersion) {
+    /** The analysis service reports which verified model bundle served the request. */
+    static String bundleSha256(Map<String, Object> stats) {
+        if (stats == null || !(stats.get("modelIdentity") instanceof Map<?, ?> identity)) {
+            return null;
+        }
+        Object value = identity.get("bundleSha256");
+        if (value instanceof String digest && digest.matches("[0-9a-f]{64}")) {
+            return digest;
+        }
+        return null;
+    }
+
+    private int complete(Long examId, Long runId, List<FindingResult> findings, String modelVersion,
+                         String bundleSha256) {
         Exam exam = findExam(examId);
         AnalysisRun run = findRun(runId);
         int created = persistence.replaceFindings(exam, run, findings);
         run.setStatus(AnalysisStatus.COMPLETED);
         run.setModelVersion(modelVersion);
+        run.setModelBundleSha256(bundleSha256);
         run.setFinishedAt(Instant.now());
         runRepository.save(run);
         if (exam.getStatus() == ExamStatus.CLOSED) {
@@ -219,6 +234,7 @@ public class AnalysisService {
                 run.getId(),
                 run.getStatus(),
                 run.getModelVersion(),
+                run.getModelBundleSha256(),
                 run.getInputHash(),
                 run.getError(),
                 findingsCreated,

@@ -83,18 +83,26 @@ encode the script; a learned fusion model will recover those rules and look unre
 
 ## Public corpora
 
-Verify licences and current availability before use.
+Benchmark-only: external corpora never train production fusion (`app.training.train` refuses
+non-synthetic rows). Licences, hashes and exclusions are in [DATASET_CARDS.md](DATASET_CARDS.md);
+results are in [RESEARCH_MODEL_CARD.md](RESEARCH_MODEL_CARD.md).
 
-- **Clough-Stevenson short-answer plagiarism corpus**: copy / paraphrase / normal labels for short
-  answers. Best available check of lexical and semantic similarity behaviour. No activity data.
-- **PAN plagiarism corpora**: passage-level reuse. Useful for pattern features, not representative of
-  short exam answers.
-- **SemEval-2013 Task 7 Student Response Analysis**: legitimate similarity and correctness labels,
-  useful as hard negatives. Correctness is not copying.
-- **OULAD** (optional): interaction-record processing practice only; lacks linked evidence.
+| Study | Command | Question |
+| --- | --- | --- |
+| PAWS | `python -m app.research.run_benchmark --dataset paws` | Do lexical / semantic / logistic scores rank paraphrases above adversarial non-paraphrases? |
+| PAWS-X | `... --dataset paws-x --languages de,en,es,fr,ja,ko,zh` | Does that hold per language, and does a multilingual encoder change it? |
+| SemEval-2013 SciEntsBank | `... --dataset semeval-sag` | Does similarity track meaning on real short answers, or accept contradictory answers that share words? |
+| Null workload | `python -m app.research.null_workload` | How many production pair findings do independently written answers trigger, and what is recall on injected copies? |
+| Gutenberg authorship | `python -m app.research.authorship_benchmark` | Do style features separate unseen authors, and how fast does that decay with length? |
+| Synthetic comparison | `python -m app.research.synthetic_compare` | Rules vs logistic fusion vs single-feature and trivial baselines, post-cap, on held-out simulator cohorts |
 
-Hard negatives matter more than easy positives. Include answers that are similar because they are
-correct, formulaic, or drawn from the same textbook.
+All of these run in the Kaggle notebook `examguard-external-benchmarks` and produce checksummed
+bundles (`python -m app.research.tracking verify <dir>`).
+
+Hard negatives matter more than easy positives: answers similar because they are correct,
+formulaic, or drawn from the same textbook. SemEval's contradictory answers are the main source.
+
+Deferred: Clough-Stevenson and PAN corpora (licence review), OULAD (no relevant labels).
 
 ## Consented pilot
 

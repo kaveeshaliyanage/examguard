@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
 
 from ..config import settings
+from ..explain import explain_linear, unavailable
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +45,14 @@ class FusionResult:
     contributions: dict[str, float]
     capped: bool = False
     learned: bool = False
+    explanation: dict | None = None
+
+    def rule_weight(self, name: str) -> float:
+        """Rule contribution for evidence display; zero when a learned model set the score.
+
+        Rule weights are not the learned model's reasons, so they are never shown as such.
+        """
+        return 0.0 if self.learned else self.contributions.get(name, 0.0)
 
 
 def priority_band(score: float) -> str:
@@ -74,56 +82,78 @@ def apply_learned_priority(
     learned_score: float | None,
     *,
     cap: float | None = None,
+    explanation: dict | None = None,
 ) -> FusionResult:
+    """Replace the rule score with a learned score, keeping rule contributions untouched.
+
+    Rule contributions stay available for research comparison, but ``learned=True`` makes
+    ``rule_weight`` return zero so evidence never presents them as the model's reasons. Any
+    explanation of the learned score comes from ``explanation`` (exact log-odds) instead.
+    """
     if learned_score is None or result.score <= 0:
         return result
-    learned_score = round(_clamp(learned_score, 0.0, 100.0), 2)
-    scale = learned_score / result.score
-    contributions = {key: round(value * scale, 2) for key, value in result.contributions.items()}
-    score = learned_score
+    score = round(_clamp(learned_score, 0.0, 100.0), 2)
     capped = result.capped
+    cap_applied = False
     if cap is not None:
+        cap_applied = score > cap
         score = min(score, cap)
         capped = True
+    if explanation is not None and explanation.get("method") != "UNAVAILABLE":
+        explanation = {**explanation, "policyCap": {"applied": cap_applied, "cap": cap}}
     return FusionResult(
         score=max(0.0, min(100.0, round(score, 2))),
         band=priority_band(score),
         weights=result.weights,
-        contributions=contributions,
+        contributions=dict(result.contributions),
         capped=capped,
         learned=True,
+        explanation=explanation,
     )
 
 
-def _learned(kind: str, vector: list[float]) -> float | None:
+LEGACY_EXPLANATION = (
+    "This model averages several calibrated models, so its score has no exact per-feature "
+    "decomposition. Retrain with the current trainer to get exact model drivers."
+)
+
+
+def _learned(kind: str, vector: list[float], order: list[str]) -> tuple[float | None, dict | None]:
     if not settings.use_learned_fusion:
-        return None
+        return None, None
     model = _load_model(kind)
     if model is None:
-        return None
+        return None, None
     try:
         probability = float(model.predict_proba([vector])[0][1])
-        return round(_clamp(probability) * 100.0, 2)
     except Exception:
-        return None
+        return None, None
+    exact = explain_linear(model, order, vector)
+    explanation = exact.as_dict() if exact is not None else unavailable(LEGACY_EXPLANATION)
+    return round(_clamp(probability) * 100.0, 2), explanation
 
 
 @lru_cache(maxsize=4)
 def _load_model(kind: str) -> Any | None:
-    path = settings.model_dir / f"{kind}_fusion.joblib"
-    if not path.exists():
+    """Load only a model whose feature order and artifact digest passed the identity check."""
+    from ..model_identity import is_active
+
+    if not is_active(kind):
         return None
     _warn_on_version_skew(kind)
     try:
         import joblib
 
-        return joblib.load(path)
+        return joblib.load(settings.model_dir / f"{kind}_fusion.joblib")
     except Exception:
+        logger.exception("%s fusion model could not be loaded; using rules scoring", kind)
         return None
 
 
 def _warn_on_version_skew(kind: str) -> None:
     """Pickled estimators expect the training library versions; surface drift once."""
+    import json
+
     meta_path = settings.model_dir / f"{kind}_fusion.meta.json"
     try:
         import sklearn
@@ -166,14 +196,16 @@ def fuse_pair(
         contributions=contributions,
         capped=capped,
     )
-    learned = _learned(
+    learned, explanation = _learned(
         "pair",
         [features.get(name, 0.0) for name in PAIR_FEATURE_ORDER],
-    ) if use_learned else None
+        PAIR_FEATURE_ORDER,
+    ) if use_learned else (None, None)
     return apply_learned_priority(
         result,
         learned,
         cap=PAIR_CAP_INCOMPLETE if completeness_warning or coverage_warning else None,
+        explanation=explanation,
     )
 
 
@@ -203,10 +235,11 @@ def fuse_incident(
         contributions=contributions,
         capped=capped,
     )
-    learned = _learned(
+    learned, explanation = _learned(
         "incident",
         [features.get(name, 0.0) for name in INCIDENT_FEATURE_ORDER],
-    ) if use_learned else None
+        INCIDENT_FEATURE_ORDER,
+    ) if use_learned else (None, None)
     caps = [
         cap
         for active, cap in (
@@ -215,4 +248,6 @@ def fuse_incident(
         )
         if active
     ]
-    return apply_learned_priority(result, learned, cap=min(caps) if caps else None)
+    return apply_learned_priority(
+        result, learned, cap=min(caps) if caps else None, explanation=explanation
+    )

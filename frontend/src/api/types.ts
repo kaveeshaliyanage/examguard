@@ -268,6 +268,8 @@ export interface AnalysisRun {
   id: number;
   status: AnalysisStatus;
   modelVersion: string | null;
+  /** SHA-256 of the verified learned-model bundle; null when the rule policy scored the run. */
+  modelBundleSha256?: string | null;
   inputHash: string | null;
   error: string | null;
   findingsCreated: number;
@@ -348,7 +350,29 @@ export interface FindingDetail {
   decisions: DecisionView[];
   pairContext: PairContext | null;
   incidentContext: IncidentContext | null;
+  /** Learned-model explanation; null or absent when the rule policy scored the finding. */
+  explanation?: ModelExplanation | null;
 }
+
+export interface ModelDriver {
+  feature: string;
+  /** Additive log-odds contribution relative to the training mean of the feature. */
+  logOdds: number;
+  direction: 'raises' | 'lowers' | 'neutral';
+}
+
+export type ModelExplanation =
+  | {
+      method: 'EXACT_LOG_ODDS';
+      units?: string;
+      baselineLogOdds: number;
+      logOdds: number;
+      modelProbability: number;
+      drivers: ModelDriver[];
+      omittedFeatures?: number;
+      policyCap?: { applied: boolean; cap: number | null };
+    }
+  | { method: 'UNAVAILABLE'; reason: string; drivers?: ModelDriver[] };
 
 export interface AuditEntry {
   id: number;

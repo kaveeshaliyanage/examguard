@@ -68,7 +68,8 @@ class AuthorshipAnalysisTest extends ApiTestBase {
                         "Stylometric review flag: uniform sentence rhythm.",
                         Map.of("sentenceLengthVariance", 1.2, "contractionRate", 0.0),
                         List.of(new EvidenceResult("AUTHORSHIP", 24.0, question.getId(),
-                                "Sentence rhythm is unusually uniform.", Map.of("signal", "sentenceRhythm"))))),
+                                "Sentence rhythm is unusually uniform.", Map.of("signal", "sentenceRhythm"))),
+                        Map.of("method", "EXACT_LOG_ODDS", "drivers", List.of()))),
                         Map.of("scoreCap", 54.0)));
 
         mvc.perform(post("/api/exams/" + exam.getId() + "/analysis-runs")

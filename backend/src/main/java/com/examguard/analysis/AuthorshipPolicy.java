@@ -59,7 +59,8 @@ public final class AuthorshipPolicy {
                 band(score).name(),
                 summary(result, score),
                 false,
-                evidence);
+                evidence,
+                result.explanation());
     }
 
     private static Map<String, Object> metadata(AuthorshipFindingResult result) {

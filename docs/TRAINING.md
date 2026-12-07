@@ -115,6 +115,30 @@ distinct texts for the cohort-relative features to mean anything. External evalu
 separate research benchmark harness; PAWS and SemEval are evaluated on their own tasks rather than
 forced into exam-fusion training.
 
+## Explanations and model identity
+
+Both trainers fit `CalibratedClassifierCV(StandardScaler + LogisticRegression, method="sigmoid",
+ensemble=False)`: one logistic model plus one cross-validated sigmoid calibrator. For that
+structure the calibrated log-odds are an exact sum, so `app/explain.py` reports each feature's
+contribution in log-odds relative to its training mean (baseline + contributions reconstruct the
+model's probability to floating-point precision; `tests/test_explanations.py` checks this).
+
+- Findings scored by a learned model carry `explanation` (`method: EXACT_LOG_ODDS`, signed
+  drivers ordered by magnitude, and the policy cap reported separately, never spread over
+  features). The finding page shows them as "Model drivers".
+- Rule contributions are not the learned model's reasons. In learned mode evidence items keep
+  their observations but show no rule weight.
+- Older bundles trained with the default `ensemble=True` average several calibrated models and
+  have no exact decomposition; their findings say `UNAVAILABLE` instead of borrowing rule weights.
+  Retrain to get exact drivers.
+
+Metadata now records `artifactSha256`, `featureOrderSha256`, `explanation` and the full linear
+parameters (`linearModel`). At start-up `app/model_identity.py` refuses any model whose feature
+order differs from the runtime order or whose file digest differs from its metadata. Responses
+report the server's own identity instead of echoing the client's `modelVersion`:
+`rules-1.0`, or `learned-<first 12 hex of the bundle digest>`. The backend stores the full digest
+on each analysis run (`model_bundle_sha256`) and each finding's explanation (`explanation_json`).
+
 ## Kaggle
 
 `kaggle/README.md` documents publishing the rows, the artifacts and the training notebook with the

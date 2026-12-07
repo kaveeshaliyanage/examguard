@@ -60,6 +60,10 @@ public class Finding {
     @Column(columnDefinition = "text")
     private String summary;
 
+    /** Learned-model explanation as returned by the analysis service (exact log-odds), or null. */
+    @Column(name = "explanation_json", columnDefinition = "text")
+    private String explanationJson;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

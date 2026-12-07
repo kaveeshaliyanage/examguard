@@ -50,6 +50,7 @@ from functools import lru_cache
 from typing import Any
 
 from ..config import settings
+from ..explain import explain_linear, unavailable
 from .features import (
     AUTHORSHIP_FEATURE_ORDER,
     FUNCTION_WORD_FEATURES,
@@ -116,6 +117,7 @@ class AuthorshipResult:
     contributions: dict[str, float]
     learned: bool = False
     capped: bool = False
+    explanation: dict | None = None
 
 
 def _clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
@@ -197,24 +199,34 @@ def feature_vector(features: dict[str, float]) -> list[float]:
     return [float(features.get(name, 0.0)) for name in AUTHORSHIP_FEATURE_ORDER]
 
 
-def _learned(vector: list[float]) -> float | None:
+LEGACY_EXPLANATION = (
+    "This model averages several calibrated models, so its score has no exact per-feature "
+    "decomposition. Retrain with the current trainer to get exact model drivers."
+)
+
+
+def _learned(vector: list[float]) -> tuple[float | None, dict | None]:
     if not settings.use_learned_fusion:
-        return None
+        return None, None
     model = _load_model()
     if model is None:
-        return None
+        return None, None
     try:
-        return float(model.predict_proba([vector])[0][1])
+        probability = float(model.predict_proba([vector])[0][1])
     except Exception:
-        return None
+        return None, None
+    exact = explain_linear(model, AUTHORSHIP_FEATURE_ORDER, vector)
+    return probability, exact.as_dict() if exact is not None else unavailable(LEGACY_EXPLANATION)
 
 
 @lru_cache(maxsize=1)
 def _load_model() -> Any | None:
+    from ..model_identity import is_active
+
     path = settings.model_dir / "authorship.joblib"
     if not path.exists():
         return None
-    if not _meta_feature_order_ok():
+    if not _meta_feature_order_ok() or not is_active("authorship"):
         return None
     _warn_on_version_skew()
     try:
@@ -268,7 +280,7 @@ def score_features(features: dict[str, float]) -> AuthorshipResult:
         for name, weight in RULES_WEIGHTS.items()
     }
     probability = rules_probability(features)
-    learned_probability = _learned(feature_vector(features))
+    learned_probability, explanation = _learned(feature_vector(features))
     learned = learned_probability is not None
     if learned_probability is not None:
         probability = learned_probability
@@ -288,4 +300,9 @@ def score_features(features: dict[str, float]) -> AuthorshipResult:
         contributions=contributions,
         learned=learned,
         capped=capped,
+        explanation=(
+            {**explanation, "policyCap": {"applied": capped, "cap": AUTHORSHIP_SCORE_CAP}}
+            if explanation and explanation.get("method") != "UNAVAILABLE"
+            else explanation
+        ),
     )

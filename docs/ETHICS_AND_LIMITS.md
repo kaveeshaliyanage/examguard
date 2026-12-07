@@ -81,6 +81,11 @@ real students.
 - Instructed-sharing pilots must be clearly framed, ungraded, debriefed and approved.
 - Do not publish identifiable data or free-text answers without consent.
 - Report limitations, false positives and coverage failures with the results.
+- Real-cohort work follows [RESEARCH_PROTOCOL.md](RESEARCH_PROTOCOL.md) and
+  [LABELLING_PROTOCOL.md](LABELLING_PROTOCOL.md); no real student data is collected until every
+  gate there is met, and pilot data never goes to Kaggle.
+- Public benchmarks support claims about feature behaviour only, never about misconduct. Current
+  evidence and its failure modes are in [RESEARCH_MODEL_CARD.md](RESEARCH_MODEL_CARD.md).
 
 ## Red lines
 

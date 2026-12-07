@@ -22,6 +22,7 @@ public final class FindingViewDtos {
             Long id,
             AnalysisStatus status,
             String modelVersion,
+            String modelBundleSha256,
             String inputHash,
             String error,
             long findingsCreated,
@@ -120,6 +121,7 @@ public final class FindingViewDtos {
             List<EvidenceView> evidence,
             List<DecisionView> decisions,
             PairContext pairContext,
-            IncidentContext incidentContext) {
+            IncidentContext incidentContext,
+            Map<String, Object> explanation) {
     }
 }

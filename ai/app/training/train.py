@@ -30,6 +30,8 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from ..research.provenance import sha256_value
+from ..explain import linear_parameters
+from ..model_identity import feature_order_sha256, sha256_file
 
 SPLIT_FRACTIONS = (0.7, 0.15, 0.15)
 REVIEW_BUDGET = 0.10
@@ -144,7 +146,9 @@ def train_kind(
         StandardScaler(),
         LogisticRegression(max_iter=4000, class_weight="balanced", random_state=seed),
     )
-    model = CalibratedClassifierCV(estimator, method="sigmoid", cv=3)
+    # ensemble=False: one logistic model plus one cross-validated sigmoid calibrator, so the
+    # calibrated log-odds decompose exactly into per-feature contributions (app.explain).
+    model = CalibratedClassifierCV(estimator, method="sigmoid", cv=3, ensemble=False)
     model.fit(x_train, y_train)
     if list(model.classes_) != [0, 1]:
         raise SystemExit(f"{kind}: unexpected class order {model.classes_}")
@@ -161,7 +165,11 @@ def train_kind(
         "kind": kind,
         "trainedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "featureOrder": feature_order,
-        "estimator": "CalibratedClassifierCV(StandardScaler+LogisticRegression, sigmoid)",
+        "estimator": "CalibratedClassifierCV(StandardScaler+LogisticRegression, sigmoid, ensemble=False)",
+        "artifactSha256": sha256_file(artifact),
+        "featureOrderSha256": feature_order_sha256(feature_order),
+        "explanation": "EXACT_LOG_ODDS" if linear_parameters(model) else "UNAVAILABLE",
+        "linearModel": linear_parameters(model),
         "sklearnVersion": sklearn.__version__,
         "numpyVersion": np.__version__,
         "dataset": dataset,

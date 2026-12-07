@@ -136,7 +136,7 @@ def test_revision_dynamics_features():
 
 
 def test_score_cap_holds_when_learned_model_is_over_confident(monkeypatch):
-    monkeypatch.setattr("app.authorship.classifier._learned", lambda vector: 0.99)
+    monkeypatch.setattr("app.authorship.classifier._learned", lambda vector: (0.99, None))
     request = _machine_case()
     answer = request.candidates[0].answers[0]
     result = score_features(extract_features(answer.text, answer.revisions))
