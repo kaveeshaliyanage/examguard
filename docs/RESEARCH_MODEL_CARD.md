@@ -50,23 +50,38 @@ Legacy averaged models are not explained; they report the explanation as unavail
 
 ### 5.1 Rules vs logistic fusion vs baselines (synthetic, held-out cohorts)
 
-`python -m app.research.synthetic_compare`. All scores are post-cap. Logistic fusion is fitted on
-training cohorts only. The test set is 6 held-out cohorts of each kind.
+`python -m app.research.synthetic_compare` on 150 pair and 150 incident simulator cohorts. All
+scores are post-cap. Logistic fusion is fitted on training cohorts only. The test set is 23 held-out
+cohorts of each kind. Minimum priorities are the defaults (pairs 45, incidents 10).
 
-| Pair method | AP | ROC AUC | Recall at 5 per exam | False alarms per exam at 5 | Findings per exam at min priority 20 | Precision under policy |
+| Pair method | AP | ROC AUC | Recall at 5 per exam | False alarms per exam at 5 | Findings per exam at min priority | Precision under policy |
 | --- | --- | --- | --- | --- | --- | --- |
-| Rule fusion | 0.796 | 0.941 | 0.786 | 3.17 | 13.3 | 0.150 |
-| Logistic fusion | 0.839 | 0.975 | 0.929 | 2.83 | 2.8 | 0.647 |
-| Lexical only | 0.648 | 0.853 | 0.714 | 3.33 | 8.5 | 0.235 |
-| Random | 0.055 | 0.452 | 0.143 | 4.67 | 31.8 | 0.047 |
+| Rule fusion | 0.759 | 0.939 | 0.707 | 2.70 | 3.1 | 0.732 |
+| Logistic fusion | 0.805 | 0.964 | 0.733 | 2.61 | 2.3 | 0.865 |
+| Lexical only | 0.621 | 0.906 | 0.587 | 3.09 | 1.5 | 0.886 |
+| Random | 0.061 | 0.504 | 0.107 | 4.65 | 31.1 | 0.054 |
 
-For incidents, rule fusion, logistic fusion and the single "prohibited visit" feature all reach
-AP 1.0. **The incident simulator is too easy to tell these methods apart.** That is a limitation
-of the simulator, not evidence of incident accuracy.
+The incident simulator now includes hard cases where the reference standard (the instructed
+condition, as in Stage A of the protocol) and the observable evidence disagree:
+- misuse of a site the rule list does not name (seen only as an unclassified visit);
+- monitoring that stops before an unrecorded prohibited visit;
+- benign unclassified visits followed by an answer change.
 
-**Reading:** on simulator data, logistic fusion ranks better than rule fusion and floods the
-queue far less at the default minimum priority. Simulator results show the wiring works and how
-the methods differ under its assumptions; they say nothing about real exams.
+An earlier simulator version made the "prohibited visit" feature identical to the label, so every
+method scored AP 1.0.
+
+| Incident method | AP | ROC AUC | Recall at 5 per exam | False alarms per exam at 5 | Findings per exam at min priority | Precision under policy |
+| --- | --- | --- | --- | --- | --- | --- |
+| Rule fusion | 0.736 | 0.751 | 0.671 | 2.78 | 1.9 | 1.000 |
+| Logistic fusion | 0.778 | 0.821 | 0.816 | 2.30 | 4.6 | 0.585 |
+| Prohibited visit only | 0.717 | 0.789 | 0.763 | 2.48 | 1.9 | 1.000 |
+| Random | 0.325 | 0.507 | 0.474 | 3.43 | 8.7 | 0.345 |
+
+**Reading:** on simulator data, logistic fusion ranks better than rule fusion for both kinds. For
+incidents it also queues low-coverage candidates, so it finds more of the hidden misuse at the cost
+of lower precision under the policy. Rule fusion never flags what it cannot see. Simulator results
+show the wiring works and how the methods differ under its assumptions; they say nothing about
+real exams.
 
 ### 5.2 Similarity on real short answers (SemEval-2013 SciEntsBank)
 
@@ -108,9 +123,9 @@ evidence (lexical, rare-term and cross-question features only; local run).
 
 | `MIN_PAIR_PRIORITY` | False alarms per exam | Per 1,000 pairs | Recall, verbatim copies | Recall, lightly edited copies |
 | --- | --- | --- | --- | --- |
-| **20 (current default)** | 58.6 | 7.53 | 1.000 | 0.979 |
+| 20 (previous default) | 58.6 | 7.53 | 1.000 | 0.979 |
 | 30 | 32.5 | 4.18 | 1.000 | 0.872 |
-| 45 | 2.84 | 0.37 | 0.842 | 0.660 |
+| **45 (default since this card)** | 2.84 | 0.37 | 0.842 | 0.660 |
 | 55 | 0.21 | 0.03 | 0.842 | 0.532 |
 | 75 | 0.00 | 0.00 | 0.032 | 0.000 |
 
@@ -122,9 +137,10 @@ With reviewers taking the top k pairs per exam (rule fusion), recall of injected
 | 10 | 0.916 | 0.809 |
 | 25 | 0.989 | 0.926 |
 
-**Failure mode:** at the current default, convergent short science answers produce tens of pair
+**Failure mode:** at the previous default (20), convergent short science answers produce tens of pair
 findings per exam, and hundreds once semantic evidence is enabled (table below).
-**Recommendation:** before any pilot, set the minimum pair priority to 45–55 (predeclared in the
+**Action taken:** the default minimum pair priority is now 45 (`MIN_PAIR_PRIORITY`). A pilot may
+predeclare 45–55 (predeclared in the
 protocol), or use a fixed per-exam budget, and accept the stated loss in recall for lightly
 edited copies.
 
@@ -133,15 +149,15 @@ the same background is far noisier:
 
 | `MIN_PAIR_PRIORITY` | False alarms per exam | Per 1,000 pairs | Recall, verbatim copies | Recall, lightly edited copies |
 | --- | --- | --- | --- | --- |
-| **20 (current default)** | 225.4 | 28.98 | 1.000 | 1.000 |
+| 20 (previous default) | 225.4 | 28.98 | 1.000 | 1.000 |
 | 30 | 57.9 | 7.44 | 1.000 | 1.000 |
-| 45 | 3.42 | 0.44 | 0.853 | 0.777 |
+| **45 (default since this card)** | 3.42 | 0.44 | 0.853 | 0.777 |
 | 55 | 0.42 | 0.05 | 0.842 | 0.628 |
 | 75 | 0.00 | 0.00 | 0.842 | 0.000 |
 
 Semantic evidence raises recall of lightly edited copies at a fixed per-exam budget (top 10 per
 exam: 0.915 with semantic vs 0.809 without). But on-topic independent answers look similar to the
-encoder, so it roughly quadruples the false alarms at the default minimum priority. At
+encoder, so it roughly quadruples the false alarms at the previous default minimum priority (20). At
 `MIN_PAIR_PRIORITY` 45, the semantic configuration keeps more edited-copy recall (0.777 vs 0.660)
 for a similar false-alarm cost (3.4 vs 2.8 per exam).
 
@@ -210,8 +226,8 @@ thresholds exist. On real data, subgroup fields must be voluntary and never infe
 
 - No real exam cohort, no reviewer labels, and no inter-rater agreement yet. Every external
   result measures feature behaviour, not misconduct.
-- The simulator's incident task is trivially separable, and its pair task favours the features
-  it was built from.
+- The simulator's pair task favours the features it was built from, and its incident hard cases
+  are only the three listed in 5.1.
 - The null workload presumes independent writing and has no revision timing.
 - English science answers dominate the real-answer evidence. PAWS-X covers seven languages but
   uses Wikipedia sentences.
@@ -222,7 +238,7 @@ thresholds exist. On real data, subgroup fields must be voluntary and never infe
 
 | Study | Bundle SHA-256 |
 | --- | --- |
-| Synthetic comparison (local) | `c4e2d367c346fefedd5902e04c713b569cc10cce2b4c6903d24a8abd3f2ed9cb` |
+| Synthetic comparison (local, hard incidents, defaults 45/10) | `7db65bd083f01f6152ef59ac2d7003a06fe8a929c63d46c8e39b360213714f4d` |
 | PAWS (Kaggle) | `4bfb969bd3b5fedf8adf1786860aa4ba7c95c6da56fd39c71bffeaacb77e26fd` |
 | SemEval with semantic (Kaggle) | `dfab8207b6a9538553c5284e455d478dd1047047d0f3554a85364877706a3ddd` |
 | PAWS-X, English MiniLM (Kaggle) | `81a58518685961875c6cc9c75984a08614c1ca82d2fb07095b6f5062d87e8e5a` |

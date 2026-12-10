@@ -20,14 +20,14 @@ def _flag(name: str, default: bool) -> bool:
 @dataclass(frozen=True)
 class Settings:
     model_version: str = "rules-1.0"
-    semantic_enabled: bool = field(default_factory=lambda: _flag("SEMANTIC_ENABLED", True))
+    semantic_enabled: bool = field(default_factory=lambda: _flag("SEMANTIC_ENABLED", False))
     semantic_model: str = field(
         default_factory=lambda: os.getenv("SEMANTIC_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
     )
     use_learned_fusion: bool = field(default_factory=lambda: _flag("USE_LEARNED_FUSION", False))
     model_dir: Path = field(default_factory=lambda: Path(os.getenv("MODEL_DIR", "models")))
     min_pair_priority: float = field(
-        default_factory=lambda: float(os.getenv("MIN_PAIR_PRIORITY", "20"))
+        default_factory=lambda: float(os.getenv("MIN_PAIR_PRIORITY", "45"))
     )
     min_incident_priority: float = field(
         default_factory=lambda: float(os.getenv("MIN_INCIDENT_PRIORITY", "10"))

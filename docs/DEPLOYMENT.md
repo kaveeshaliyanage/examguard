@@ -71,6 +71,11 @@ Only the frontend port. MySQL, the AI service, the runner and the backend are on
 `frontend/nginx.conf` proxies `/api/` to `backend:8080`, so the browser never talks to the backend
 directly and CORS stays closed by default.
 
+The AI service publishes no host port, refuses every analysis call without `ANALYSIS_TOKEN`
+(Compose will not start without it), runs as an unprivileged user (uid 10001) with all Linux
+capabilities dropped and `no-new-privileges`, and mounts `ai/models` read-only. It keeps outbound
+access only so the optional semantic model can download on first use.
+
 ### Liveness and readiness
 
 `GET /api/health` reports process liveness only. `GET /api/ready` checks the database, analysis
@@ -335,10 +340,9 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST \
 
 1. Open the Vercel URL → `/login` and sign in with the bootstrap administrator.
 2. In Render, delete `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`. They are ignored once
-   an admin exists, but should not linger. There is no password-change screen yet, so the
-   bootstrap password stays the admin password: make it long and keep it in a password manager.
-3. Create lecturer and reviewer accounts. The portal has no user-management screen yet, so use
-   the admin API:
+   an admin exists, but should not linger. Then change the bootstrap password on `/account`.
+3. Create lecturer and reviewer accounts on `/admin/users` (administrators only). Or script it
+   with the admin API:
 
    ```bash
    API=https://examguard-api.onrender.com/api

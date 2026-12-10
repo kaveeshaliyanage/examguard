@@ -26,12 +26,15 @@ services:
     restart: unless-stopped
     volumes:
       - ./ai/models:/app/models:ro
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     environment:
       SEMANTIC_ENABLED: ${SEMANTIC_ENABLED:-false}
       SEMANTIC_MODEL: ${SEMANTIC_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
       USE_LEARNED_FUSION: ${USE_LEARNED_FUSION:-false}
       MODEL_DIR: /app/models
-      MIN_PAIR_PRIORITY: ${MIN_PAIR_PRIORITY:-20}
+      MIN_PAIR_PRIORITY: ${MIN_PAIR_PRIORITY:-45}
       MIN_INCIDENT_PRIORITY: ${MIN_INCIDENT_PRIORITY:-10}
       ANALYSIS_TOKEN: ${ANALYSIS_TOKEN:?set ANALYSIS_TOKEN in .env}
     healthcheck:

@@ -99,10 +99,10 @@ Before the first Stage B exam the study team records, and may not change during 
 - the semantic model name and whether semantic evidence is enabled;
 - the label manual version.
 
-**Operating point.** The external null-workload study shows the current default
-`MIN_PAIR_PRIORITY = 20` raises about 59 pair findings per exam on independently written short
-answers, and about 225 with semantic evidence enabled (see the research model card). The pilot must predeclare a minimum priority chosen from
-that evidence (candidates: 45 or 55) and justify it in the ethics submission.
+**Operating point.** The external null-workload study shows the former default
+`MIN_PAIR_PRIORITY = 20` raised about 59 pair findings per exam on independently written short
+answers, and about 225 with semantic evidence enabled (see the research model card). The default is now 45. The pilot must predeclare a minimum
+priority chosen from that evidence (candidates: 45 or 55) and justify it in the ethics submission.
 
 ## 7. Outcomes
 
