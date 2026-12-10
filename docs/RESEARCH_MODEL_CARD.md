@@ -216,6 +216,25 @@ mean fold ROC AUC over 4 leave-two-authors-out folds.
 authors. Authorship signals must stay low-weight observations and are never sufficient on their
 own (labelling rule 6).
 
+### 5.6 Study readiness (simulated rehearsal, not evidence)
+
+`python -m app.research.rehearsal` runs the whole labelling, agreement and two-arm pilot analysis
+with **simulated reviewers** on held-out simulator cohorts. Agreement is measured on a
+stratified sample (300 units, equal per priority decile), as in the labelling protocol.
+
+| Simulated reviewers | Cohen κ | Krippendorff α | Outcome |
+| --- | --- | --- | --- |
+| Right 92% of the time | 0.648 | 0.630 | Reported. Recall within 10 reviews per exam: ExamGuard queue 0.85, random order 0.49 |
+| Right 60% of the time | 0.055 | 0.057 | Blocked by the agreement gate: no performance numbers are produced |
+
+This shows only that the analysis chain works and that the gate blocks performance reporting when
+reviewers disagree. Two planning lessons:
+- Even 92%-accurate simulated reviewers barely clear κ 0.60, so reviewer training matters.
+- Labelling every unit, instead of a stratified sample, pushes κ down because positives are rare
+  (κ 0.50 at 92% accuracy).
+
+The rehearsal also exposed and fixed a gate bug: the gate had been ignoring Krippendorff's α.
+
 ## 6. Subgroups
 
 Subgroup reports cover language (PAWS-X), subject (SemEval), answer-length band, and question
@@ -245,6 +264,7 @@ thresholds exist. On real data, subgroup fields must be voluntary and never infe
 | PAWS-X, multilingual MiniLM (Kaggle) | `f17162a673c69dd1b62a677a128fad74abbbe52194f3b38a45bf95cdc1271af4` |
 | Null workload with semantic (Kaggle) | `7bf5ab4e3fee31ef11132485b88d570a6e265bded253507a0e185ba462147290` |
 | Gutenberg (Kaggle, matches local results) | `d0ba17efc53d8466b890873b7919d1c93ed2d3460383a0d568ced22181831bf9` |
+| Simulated rehearsal (local) | `971944f7116322e24c75fb51cd55be5ac892763a6648e916a7783d7962d79ded` |
 | SemEval lexical (local) | `62071dc61c3a8194781cf9ffad5fe10640d1f3e746ee148b9be0207d62815dbc` |
 | Null workload lexical (local) | `c7162be1c91fd176fa18597628b77daeb95c9f5622d3b377351d53d40300e7c1` |
 | Gutenberg (local) | `c228115c8e54eb49bd2705ed1bb4c5716ab2dd31c1574e5e061510e74d1d3e8d` |

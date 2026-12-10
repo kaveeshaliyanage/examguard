@@ -148,6 +148,10 @@ expected cohort sizes.
 
 ## 10. Gates before collection
 
+The study kit in [study/](study/README.md) holds the draft ethics application, DPIA, participant
+information, runbook and the reviewer calibration and allocation tools.
+
+
 - [ ] Institutional ethics approval and a Data Protection Impact Assessment.
 - [ ] Voluntary consent without academic penalty; withdrawal, retention, deletion and access
       procedures written and tested.
@@ -156,6 +160,8 @@ expected cohort sizes.
 - [ ] Small-cell suppression and reviewer safety limits configured.
 - [ ] Frozen artefacts recorded (Section 6) and label manual version fixed.
 - [ ] Shadow mode confirmed: no workflow can turn a study finding into a sanction or grade change.
+- [ ] No automatic in-exam consequences: focus-loss termination disabled or explicitly approved
+      for study exams; pre-exam camera, microphone and photo checks off (`requiresPreflight=false`).
 
 ## 11. Harms and stopping
 

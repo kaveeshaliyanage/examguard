@@ -48,7 +48,8 @@ class ReviewEvent(StrictModel):
 def agreement_gate(report: dict, *, threshold: float = AGREEMENT_THRESHOLD) -> dict:
     """Block performance reporting when inter-rater agreement is below the predeclared bar."""
     kappa = report.get("fleissKappa") if report.get("fleissKappa") is not None else report.get("cohenKappa")
-    alpha = report.get("krippendorffAlpha")
+    # agreement_report names it krippendorffAlphaNominal; accept the short name too.
+    alpha = report.get("krippendorffAlphaNominal", report.get("krippendorffAlpha"))
     observed = [value for value in (kappa, alpha) if value is not None]
     if not observed:
         return {"passed": False, "threshold": threshold, "reason": "agreement could not be estimated"}

@@ -69,6 +69,7 @@ the target the ranking is evaluated against, nothing more.
 | `I1_COVERAGE_GAP` | Monitoring coverage too low |
 | `I2_TOO_SHORT` | Too little text to judge |
 | `I3_MISSING_HISTORY` | Revisions or events missing |
+| `I4_UNCLASSIFIED_RESOURCE` | Visit to a domain the rule set does not classify (rule 5) |
 
 Free-text comments are not stored in research data. If a reviewer needs to explain, they choose
 the closest code and flag the unit for adjudication.
