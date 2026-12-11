@@ -255,21 +255,25 @@ thresholds exist. On real data, subgroup fields must be voluntary and never infe
 
 ## 8. Artefacts
 
+Kaggle notebook `examguard-external-benchmarks`, version 4 (CPU), commit
+`0addc08ec7c193a67822a5d6e7e2e9d6c7950b1a`. The notebook verifies the uploaded code against its
+per-file SHA-256 manifest before running. Every external number above reproduced exactly from
+an earlier run on uncommitted code (version 2), so these bundles replace that run's.
+
 | Study | Bundle SHA-256 |
 | --- | --- |
-| Synthetic comparison (local, hard incidents, defaults 45/10) | `7db65bd083f01f6152ef59ac2d7003a06fe8a929c63d46c8e39b360213714f4d` |
-| PAWS (Kaggle) | `4bfb969bd3b5fedf8adf1786860aa4ba7c95c6da56fd39c71bffeaacb77e26fd` |
-| SemEval with semantic (Kaggle) | `dfab8207b6a9538553c5284e455d478dd1047047d0f3554a85364877706a3ddd` |
-| PAWS-X, English MiniLM (Kaggle) | `81a58518685961875c6cc9c75984a08614c1ca82d2fb07095b6f5062d87e8e5a` |
-| PAWS-X, multilingual MiniLM (Kaggle) | `f17162a673c69dd1b62a677a128fad74abbbe52194f3b38a45bf95cdc1271af4` |
-| Null workload with semantic (Kaggle) | `7bf5ab4e3fee31ef11132485b88d570a6e265bded253507a0e185ba462147290` |
-| Gutenberg (Kaggle, matches local results) | `d0ba17efc53d8466b890873b7919d1c93ed2d3460383a0d568ced22181831bf9` |
-| Simulated rehearsal (local) | `971944f7116322e24c75fb51cd55be5ac892763a6648e916a7783d7962d79ded` |
-| SemEval lexical (local) | `62071dc61c3a8194781cf9ffad5fe10640d1f3e746ee148b9be0207d62815dbc` |
-| Null workload lexical (local) | `c7162be1c91fd176fa18597628b77daeb95c9f5622d3b377351d53d40300e7c1` |
-| Gutenberg (local) | `c228115c8e54eb49bd2705ed1bb4c5716ab2dd31c1574e5e061510e74d1d3e8d` |
+| PAWS | `0310109dc976bc7eeab03522eecddff698a4c4de9dfe2dc4dbe21c7cf9f48661` |
+| PAWS-X, English MiniLM | `b0378aca3b74994bcce67e8fd17cc5a525d5e9d9d14eba102c97ecdc3ece8b65` |
+| PAWS-X, multilingual MiniLM | `d116b711253f54e49cb0f6b27bb0374fb9baa906b307bc4f18d128ee9c34bf9d` |
+| SemEval with semantic | `732edecdb09bf0bc76370c0b06af6db1ceb0d803bd2d244022102fa06a507e8d` |
+| Null workload with semantic (production policy at minimum priority 45) | `9a183d7bfef651b53e77767f691762cb3c82068eb6f8192729ddb1fe6a86bc29` |
+| Gutenberg authorship | `118f7e318cae69dd39cb24108141c5c92a48c52e6dd36393cd528252ccc27aa7` |
 
-Kaggle runs used notebook `examguard-external-benchmarks` (version 2, CPU). The code was the
-uploaded snapshot, checked file by file against its SHA-256 manifest. The bundles' `codeCommit`
-field (`415a618`) names the base commit, which did not yet include these uncommitted changes, so
-re-run after committing for exact reproducibility.
+Local runs (this machine):
+
+| Study | Bundle SHA-256 |
+| --- | --- |
+| Synthetic comparison (hard incidents, defaults 45/10) | `7db65bd083f01f6152ef59ac2d7003a06fe8a929c63d46c8e39b360213714f4d` |
+| Simulated rehearsal | `971944f7116322e24c75fb51cd55be5ac892763a6648e916a7783d7962d79ded` |
+| SemEval lexical only | `62071dc61c3a8194781cf9ffad5fe10640d1f3e746ee148b9be0207d62815dbc` |
+| Null workload lexical only | `c7162be1c91fd176fa18597628b77daeb95c9f5622d3b377351d53d40300e7c1` |
