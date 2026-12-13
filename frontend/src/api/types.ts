@@ -175,6 +175,7 @@ export interface ExamDetail {
   durationMinutes: number;
   allowExtension: boolean;
   maxStrikes?: number;
+  terminateOnStrikes?: boolean;
   instructions?: string | null;
   opensAt: string | null;
   closesAt: string | null;
@@ -209,6 +210,7 @@ export interface UpdateExamInput {
   durationMinutes: number;
   allowExtension: boolean;
   maxStrikes: number;
+  terminateOnStrikes: boolean;
   instructions: string | null;
   opensAt: string | null;
   closesAt: string | null;
@@ -399,6 +401,8 @@ export interface ExamForAttempt {
   durationMinutes: number;
   instructions: string;
   maxStrikes: number;
+  /** Absent from older servers: treat as true (the attempt ends at the limit). */
+  terminateOnStrikes?: boolean;
   questions: ExamQuestion[];
 }
 
@@ -433,6 +437,7 @@ export interface AttemptState {
   extensionConnected: boolean;
   strikeCount: number;
   maxStrikes: number;
+  terminateOnStrikes?: boolean;
   terminatedAt: string | null;
   terminationReason: string | null;
   exam: ExamForAttempt;
@@ -486,6 +491,7 @@ export interface CreateExamInput {
   durationMinutes: number;
   allowExtension: boolean;
   maxStrikes: number;
+  terminateOnStrikes?: boolean;
   instructions: string | null;
   opensAt: string | null;
   closesAt: string | null;
@@ -563,6 +569,7 @@ export interface ExamPinResult {
 export interface IntegritySignalResponse {
   strikeCount: number;
   maxStrikes: number;
+  terminateOnStrikes?: boolean;
   terminated: boolean;
   status: AttemptStatus;
 }
@@ -612,6 +619,7 @@ export interface ReportIntegrityEvent {
 export interface ReportIntegrity {
   strikes: number;
   maxStrikes: number;
+  strikeLimitEnforced?: boolean;
   terminatedAt: string | null;
   events: ReportIntegrityEvent[];
 }

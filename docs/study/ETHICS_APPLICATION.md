@@ -51,7 +51,7 @@ only], which is not conditional on completing.
 | Risk | Mitigation |
 | --- | --- |
 | Study output influences a grade or misconduct case | Shadow mode: no study output enters any academic process (Stage B). Results are kept in separate storage; reviewers are not the examiners for the cohort. |
-| Automatic consequences inside the exam platform | ExamGuard's focus-loss strikes can end an attempt automatically. **Participating exams must not use automatic termination** (see Runbook prerequisite P1). |
+| Automatic consequences inside the exam platform | By default, focus-loss strikes end an attempt at the limit. **Study exams run with `terminateOnStrikes=false`**: focus losses are recorded for review only and never end an attempt (Runbook prerequisite P1). |
 | Feeling of surveillance; pressure to consent | Consent separate from exam registration; declining has no consequence and the exam is identical; withdrawal without reason. Camera, microphone and photo checks are switched off for study exams (`requiresPreflight=false`). |
 | Stage A instructed participants feel they "cheated" | Instructions are framed as a research task in an ungraded exercise; debrief explains purpose; no record leaves the study. |
 | Re-identification from research data | Pseudonyms at source; no names, emails, student IDs, URLs or page content; small cells (< 20) suppressed; no free text in research data. |

@@ -13,6 +13,8 @@ export interface IntegrityWarningDialogProps {
   open: boolean;
   strikeCount: number;
   maxStrikes: number;
+  /** False when the exam records focus losses without ending the attempt. */
+  terminateOnStrikes?: boolean;
   onResume: () => void;
 }
 
@@ -24,6 +26,7 @@ export function IntegrityWarningDialog({
   open,
   strikeCount,
   maxStrikes,
+  terminateOnStrikes = true,
   onResume,
 }: IntegrityWarningDialogProps) {
   const remaining = Math.max(0, maxStrikes - strikeCount);
@@ -51,10 +54,14 @@ export function IntegrityWarningDialog({
             id="integrity-warning-body"
             sx={{ '& .MuiAlert-message': { fontWeight: 600 } }}
           >
-            You left the exam window. Strike {strikeCount} of {maxStrikes}. This was recorded.
+            {terminateOnStrikes
+              ? `You left the exam window. Strike ${strikeCount} of ${maxStrikes}. This was recorded.`
+              : `You left the exam window. Focus loss ${strikeCount} was recorded.`}
           </Alert>
           <Typography variant="body2" color="text.secondary">
-            {remaining === 0
+            {!terminateOnStrikes
+              ? 'This exam does not end attempts on focus loss. The record is kept for review only.'
+              : remaining === 0
               ? 'You have used every strike. The attempt may be terminated.'
               : `${remaining} strike${remaining === 1 ? '' : 's'} remaining. If you leave the exam window ${remaining} more time${remaining === 1 ? '' : 's'}, the attempt is terminated automatically.`}
           </Typography>

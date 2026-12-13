@@ -148,6 +148,7 @@ public class ExamService {
         exam.setStatus(ExamStatus.DRAFT);
         exam.setAllowExtension(request.allowExtension() == null || request.allowExtension());
         exam.setMaxStrikes(request.maxStrikes() == null ? 3 : request.maxStrikes());
+        exam.setTerminateOnStrikes(request.terminateOnStrikes() == null || request.terminateOnStrikes());
         exam.setInstructions(request.instructions());
         exam.setOpensAt(request.opensAt());
         exam.setClosesAt(request.closesAt());
@@ -220,6 +221,11 @@ public class ExamService {
         if (!Objects.equals(exam.getMaxStrikes(), request.maxStrikes())) {
             exam.setMaxStrikes(request.maxStrikes());
             changed.add("maxStrikes");
+        }
+        if (request.terminateOnStrikes() != null
+                && exam.isTerminateOnStrikes() != request.terminateOnStrikes()) {
+            exam.setTerminateOnStrikes(request.terminateOnStrikes());
+            changed.add("terminateOnStrikes");
         }
         if (!Objects.equals(exam.getInstructions(), request.instructions())) {
             exam.setInstructions(request.instructions());

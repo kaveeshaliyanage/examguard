@@ -44,6 +44,7 @@ public final class AttemptDtos {
             Integer durationMinutes,
             String instructions,
             Integer maxStrikes,
+            boolean terminateOnStrikes,
             List<AttemptQuestionView> questions) {
     }
 
@@ -86,6 +87,7 @@ public final class AttemptDtos {
             boolean extensionConnected,
             int strikeCount,
             int maxStrikes,
+            boolean terminateOnStrikes,
             Instant terminatedAt,
             String terminationReason,
             ExamForAttempt exam,
@@ -148,6 +150,7 @@ public final class AttemptDtos {
     public record IntegritySignalResponse(
             int strikeCount,
             int maxStrikes,
+            boolean terminateOnStrikes,
             boolean terminated,
             String status) {
     }

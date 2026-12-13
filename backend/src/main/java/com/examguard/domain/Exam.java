@@ -50,6 +50,10 @@ public class Exam {
     @Column(name = "max_strikes", nullable = false)
     private Integer maxStrikes = 3;
 
+    /** When false, focus-loss strikes are recorded and warned about but never end the attempt. */
+    @Column(name = "terminate_on_strikes", nullable = false)
+    private boolean terminateOnStrikes = true;
+
     @Column(columnDefinition = "text")
     private String instructions;
 

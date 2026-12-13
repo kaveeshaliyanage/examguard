@@ -27,6 +27,7 @@ interface Draft {
   durationMinutes: number;
   allowExtension: boolean;
   maxStrikes: number;
+  terminateOnStrikes: boolean;
   instructions: string;
   opensAt: string;
   closesAt: string;
@@ -42,6 +43,7 @@ function draftFromExam(exam: ExamDetail): Draft {
     durationMinutes: exam.durationMinutes,
     allowExtension: exam.allowExtension,
     maxStrikes: exam.maxStrikes ?? 3,
+    terminateOnStrikes: exam.terminateOnStrikes ?? true,
     instructions: exam.instructions ?? '',
     opensAt: toDateTimeLocalValue(exam.opensAt),
     closesAt: toDateTimeLocalValue(exam.closesAt),
@@ -66,6 +68,7 @@ function toPayload(draft: Draft): UpdateExamInput {
     durationMinutes: draft.durationMinutes,
     allowExtension: draft.allowExtension,
     maxStrikes: draft.maxStrikes,
+    terminateOnStrikes: draft.terminateOnStrikes,
     instructions: draft.instructions.trim() || null,
     opensAt: fromDateTimeLocalValue(draft.opensAt),
     closesAt: fromDateTimeLocalValue(draft.closesAt),
@@ -218,6 +221,20 @@ export function ExamSettingsForm({ exam, canManage }: ExamSettingsFormProps) {
           minRows={3}
           fullWidth
           inputProps={{ maxLength: 8000 }}
+        />
+        <FormControlLabel
+          control={
+            <Switch
+              checked={draft.terminateOnStrikes}
+              onChange={(event) => patch({ terminateOnStrikes: event.target.checked })}
+              disabled={!canManage}
+            />
+          }
+          label={
+            draft.terminateOnStrikes
+              ? 'End the attempt automatically when the focus-loss limit is reached'
+              : 'Record focus losses only; never end an attempt automatically (use for practice and research exams)'
+          }
         />
         <FormControlLabel
           control={

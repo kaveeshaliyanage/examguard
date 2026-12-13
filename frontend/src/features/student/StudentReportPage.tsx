@@ -137,7 +137,11 @@ function IntegrityTimeline({ report }: { report: AttemptReport }) {
           <Typography variant="subtitle1" component="h5">Integrity timeline</Typography>
           <Chip
             size="small"
-            label={`${integrity.strikes} / ${integrity.maxStrikes} strikes`}
+            label={
+              integrity.strikeLimitEnforced === false
+                ? `${integrity.strikes} focus losses recorded`
+                : `${integrity.strikes} / ${integrity.maxStrikes} strikes`
+            }
             sx={{
               bgcolor: integrityTones.warning.soft,
               color: integrityTones.warning.text,

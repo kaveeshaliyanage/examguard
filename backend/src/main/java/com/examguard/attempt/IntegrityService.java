@@ -22,12 +22,17 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.EnumSet;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class IntegrityService {
 
     private static final String TERMINATION_REASON = "FOCUS_LOSS_LIMIT";
+    private static final Set<IntegritySignal> RETIRED_SIGNALS = EnumSet.of(
+            IntegritySignal.GAZE_AWAY, IntegritySignal.GAZE_RETURN,
+            IntegritySignal.CAMERA_LOST, IntegritySignal.NOISE_HIGH);
 
     private final AttemptRepository attemptRepository;
     private final IntegrityEventRepository integrityEventRepository;
@@ -66,6 +71,12 @@ public class IntegrityService {
         Attempt attempt = attemptRepository.findByIdForUpdate(attemptId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Attempt not found"));
         accessService.requireAttemptOwner(auth, attempt);
+        if (RETIRED_SIGNALS.contains(request.signal())) {
+            // ExamGuard does not monitor camera, gaze or sound during an attempt (ETHICS_AND_LIMITS,
+            // red lines). The values stay in the enum only so any legacy row still reads.
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Signal " + request.signal() + " is not collected");
+        }
 
         String episodeKey = request.episodeKey().trim();
         if (integrityEventRepository.existsByAttemptIdAndEpisodeKeyAndSignal(
@@ -90,7 +101,7 @@ public class IntegrityService {
             event.setStrikeIndex(attempt.getStrikeCount());
             integrityEventRepository.save(event);
 
-            if (attempt.getStrikeCount() >= attempt.getMaxStrikes()) {
+            if (attempt.isTerminateOnStrikes() && attempt.getStrikeCount() >= attempt.getMaxStrikes()) {
                 terminate(attempt);
             }
             return response(attempt);
@@ -116,6 +127,7 @@ public class IntegrityService {
         return new IntegritySignalResponse(
                 attempt.getStrikeCount() == null ? 0 : attempt.getStrikeCount(),
                 attempt.getMaxStrikes(),
+                attempt.isTerminateOnStrikes(),
                 attempt.getStatus() == AttemptStatus.TERMINATED,
                 attempt.getStatus().name());
     }

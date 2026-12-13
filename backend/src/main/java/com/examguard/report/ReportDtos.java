@@ -32,6 +32,7 @@ public final class ReportDtos {
     public record IntegrityReport(
             int strikes,
             int maxStrikes,
+            boolean strikeLimitEnforced,
             Instant terminatedAt,
             List<IntegritySignal> events) {
     }

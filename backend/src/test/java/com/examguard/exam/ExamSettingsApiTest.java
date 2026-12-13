@@ -45,6 +45,7 @@ class ExamSettingsApiTest extends ApiTestBase {
                 .andExpect(jsonPath("$.title").value("Updated title"))
                 .andExpect(jsonPath("$.durationMinutes").value(90))
                 .andExpect(jsonPath("$.maxStrikes").value(5))
+                .andExpect(jsonPath("$.terminateOnStrikes").value(false))
                 .andExpect(jsonPath("$.allowExtension").value(false))
                 .andExpect(jsonPath("$.instructions").value("No calculators"))
                 .andExpect(jsonPath("$.opensAt").isNotEmpty())
@@ -165,6 +166,7 @@ class ExamSettingsApiTest extends ApiTestBase {
         body.put("durationMinutes", durationMinutes);
         body.put("allowExtension", false);
         body.put("maxStrikes", maxStrikes);
+        body.put("terminateOnStrikes", false);
         body.put("instructions", "No calculators");
         body.put("opensAt", opensAt == null ? null : opensAt.toString());
         body.put("closesAt", closesAt == null ? null : closesAt.toString());

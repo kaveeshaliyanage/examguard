@@ -12,8 +12,8 @@ monitoring of browsing (domain level) during exams and evaluation of an automate
 
 | Data | Source | Purpose | Lawful basis | Retention |
 | --- | --- | --- | --- | --- |
-| Participant pseudonym, consent version, consent and withdrawal times | Consent form | Consent management | Consent / public task [confirm] | Until study end + [n] years |
-| Answer text and revisions | ExamGuard exam | Pair similarity analysis; reviewer labelling | As above | Deleted at analysis lock + [n] months |
+| Participant pseudonym, consent version, consent and withdrawal times | Consent form | Consent management | Consent (UK/EU GDPR Art. 6(1)(a)); research exemption Art. 89 safeguards | Until study end + 5 years (proof of consent) |
+| Answer text and revisions | ExamGuard exam | Pair similarity analysis; reviewer labelling | As above | Deleted 6 months after analysis lock |
 | Domain-only navigation events, connection and heartbeat times | Browser extension | Incident analysis | As above | As above |
 | ExamGuard feature values, priorities, model bundle digest | Analysis service | Evaluation | As above | Aggregates kept; unit-level as above |
 | Reviewer ratings, rationale codes, review minutes, decisions | Study reviewers (pseudonymised) | Agreement and pilot outcomes | As above | As above |
@@ -28,8 +28,9 @@ study exams); grades and disciplinary outcomes; free-text reviewer comments. Enf
 
 - Domain-level browsing is the minimum needed to test the incident features; no page content.
 - Answers are needed to test similarity; they stay in approved storage and are never published.
-- Pseudonyms at source; the key linking pseudonyms to enrolment is held by [named role] only and
-  destroyed at analysis lock.
+- Pseudonyms at source; the key linking pseudonyms to enrolment is held only by the study's data custodian
+  (a named staff member outside the review team and not an examiner of the cohort) and destroyed
+  at analysis lock.
 
 ## 4. Risks to individuals
 
@@ -44,7 +45,8 @@ study exams); grades and disciplinary outcomes; free-text reviewer comments. Enf
 ## 5. Rights
 
 Access, rectification, erasure and withdrawal through [contact]. ExamGuard supports per-candidate
-erasure; requests are handled within [n] days.
+erasure; requests are handled within 30 days (the GDPR
+one-month limit).
 
 ## 6. Sign-off
 

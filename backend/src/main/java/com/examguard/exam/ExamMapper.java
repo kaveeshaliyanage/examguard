@@ -72,6 +72,7 @@ final class ExamMapper {
                 exam.getDurationMinutes(),
                 exam.isAllowExtension(),
                 exam.getMaxStrikes(),
+                exam.isTerminateOnStrikes(),
                 exam.getInstructions(),
                 exam.getOpensAt(),
                 exam.getClosesAt(),

@@ -8,10 +8,11 @@ in approved storage; never commit them.
 
 - **P0.** Ethics approval and signed DPIA ([ETHICS_APPLICATION.md](ETHICS_APPLICATION.md),
   [DPIA.md](DPIA.md)). Approval ID recorded in every `ConsentRecord`.
-- **P1. No automatic consequences in study exams.** ExamGuard's focus-loss strikes end an attempt
-  automatically at `maxStrikes` (minimum 1, maximum 10), so they cannot be turned off yet. Before
-  any study exam, either add a "no termination" option for research exams or set `maxStrikes=10`
-  and get the committee's explicit approval for the remaining risk.
+- **P1. No automatic consequences in study exams.** Every study exam has
+  `terminateOnStrikes=false` (Settings: "Record focus losses only"). Focus losses are still recorded
+  and shown to the student, but never end the attempt. The value is copied onto each attempt at
+  join, so set it before the first participant joins and confirm the setting chip
+  "Focus losses recorded only" on the exam.
 - **P2.** Study exams use `requiresPreflight=false` (no camera, microphone or identity photo).
 - **P3.** Frozen artefacts recorded (Protocol section 6): model bundle digest (`/health`
   `bundleSha256`, or `rules-1.0`), `MIN_PAIR_PRIORITY` (default 45), `MIN_INCIDENT_PRIORITY`,

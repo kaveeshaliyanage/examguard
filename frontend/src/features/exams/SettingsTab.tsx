@@ -282,6 +282,9 @@ export function SettingsTab({ exam, canManage }: SettingsTabProps) {
           {exam.requiresPreflight ? (
             <Chip size="small" variant="outlined" label="Pre-exam checks required" />
           ) : null}
+          {exam.terminateOnStrikes === false ? (
+            <Chip size="small" variant="outlined" label="Focus losses recorded only" />
+          ) : null}
         </Stack>
         {pinIssuedAt ? (
           <Typography variant="body2" color="text.secondary">

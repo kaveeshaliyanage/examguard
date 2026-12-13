@@ -160,8 +160,7 @@ information, runbook and the reviewer calibration and allocation tools.
 - [ ] Small-cell suppression and reviewer safety limits configured.
 - [ ] Frozen artefacts recorded (Section 6) and label manual version fixed.
 - [ ] Shadow mode confirmed: no workflow can turn a study finding into a sanction or grade change.
-- [ ] No automatic in-exam consequences: focus-loss termination disabled or explicitly approved
-      for study exams; pre-exam camera, microphone and photo checks off (`requiresPreflight=false`).
+- [ ] No automatic in-exam consequences: every study exam has `terminateOnStrikes=false`; pre-exam camera, microphone and photo checks off (`requiresPreflight=false`).
 
 ## 11. Harms and stopping
 

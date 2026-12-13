@@ -15,5 +15,11 @@ except the people and the approvals. Nothing here contains real student data.
 | `python -m app.research.rehearsal` | **Simulated** dry run of labelling, agreement and the pilot report | Study team |
 | `app.research.agreement`, `app.research.pilot` | Agreement statistics, agreement gate, two-arm pilot report | Analyst |
 
-Fill every `[bracketed]` field in the drafts with the institution's details before submission.
+Protocol decisions (lawful basis, retention, response times, key custody, no automatic
+termination) are already filled in. The remaining `[bracketed]` fields are institution-specific and
+only the study team can supply them: applicant, supervisor and institution names; the DPO and the
+date they were consulted; the course or department to recruit from; Stage A/B dates and the
+analysis-lock date; the approved storage location; and the study-lead and ethics-committee
+contacts. In the consent form, keep only the stage (`Stage A` / `Stage B`) and the setting
+(`practice exam` / `exam`) that apply.
 The drafts are a starting point for the committee's own forms, not a substitute for them.
