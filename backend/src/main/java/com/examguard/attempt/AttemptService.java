@@ -92,6 +92,7 @@ public class AttemptService {
                 attempt.isExtensionConnected(),
                 attempt.getStrikeCount() == null ? 0 : attempt.getStrikeCount(),
                 attempt.getMaxStrikes(),
+                attempt.isTerminateOnStrikes(),
                 attempt.getTerminatedAt(),
                 attempt.getTerminationReason(),
                 joinService.examForAttempt(attempt),

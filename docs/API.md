@@ -201,15 +201,18 @@ Requires the `COLLECTOR` token; an `ATTEMPT` token is refused.
   "occurredAt": "2026-11-01T09:20:00Z", "clientSeq": 4 }
 ```
 ```json
-{ "strikeCount": 2, "maxStrikes": 3, "terminated": false, "status": "IN_PROGRESS" }
+{ "strikeCount": 2, "maxStrikes": 3, "terminateOnStrikes": true, "terminated": false, "status": "IN_PROGRESS" }
 ```
-`signal` is `FOCUS_LOSS`, `FOCUS_RETURN` or `VISIBILITY_HIDDEN`. Signals are de-duplicated by
+`signal` is `FOCUS_LOSS`, `FOCUS_RETURN`, `VISIBILITY_HIDDEN`, `FULLSCREEN_EXIT`, `NETWORK_LOST` or
+`NETWORK_RESTORED`. Signals are de-duplicated by
 `(attemptId, episodeKey, signalType)`, so a retried report never adds a strike and the matching
-focus-loss/focus-return pair is retained. The `maxStrikes`-th `FOCUS_LOSS`
-returns `terminated: true` with `status: "TERMINATED"`, auto-grades the saved answers and later saves
-or submits return `409`. The runtime watcher also reports `FULLSCREEN_EXIT`, `GAZE_AWAY`,
-`GAZE_RETURN`, `CAMERA_LOST`, `NOISE_HIGH`, `NETWORK_LOST` and `NETWORK_RESTORED`; these are
-informational — stored for review, never counted as a strike.
+focus-loss/focus-return pair is retained. When the attempt's `terminateOnStrikes` is true (the
+default, copied from the exam at join) the `maxStrikes`-th `FOCUS_LOSS` returns `terminated: true`
+with `status: "TERMINATED"`, auto-grades the saved answers and later saves or submits return `409`.
+When it is false, strikes keep counting past `maxStrikes` and the attempt continues. Only
+`FOCUS_LOSS` counts as a strike; the other signals are informational. `GAZE_AWAY`, `GAZE_RETURN`,
+`CAMERA_LOST` and `NOISE_HIGH` are retired and return `400`: ExamGuard does not monitor camera,
+gaze or sound during an attempt.
 
 ## Student accounts
 
@@ -276,7 +279,8 @@ or PIN; one linked to a different account returns `403`.
 ```
 Creates the exam in `DRAFT`, creates questions/rules and an `OWNER` permission for the creator.
 `opensAt` and `closesAt` are optional; when both are present `opensAt` must be before `closesAt`.
-`maxStrikes` defaults to 3 (range 1–10). `requiresPreflight` defaults to `true` (the supervised
+`maxStrikes` defaults to 3 (range 1–10). `terminateOnStrikes` defaults to `true`; `false` records
+focus losses without ever ending the attempt (practice and research exams). `requiresPreflight` defaults to `true` (the supervised
 pre-exam window); `requiresPin` defaults to `false` until a PIN is issued or the flag is switched on.
 Returns the exam detail.
 

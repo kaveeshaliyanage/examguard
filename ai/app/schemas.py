@@ -52,6 +52,9 @@ class Finding(StrictModel):
     summary: str
     coverageWarning: bool = False
     evidence: list[Evidence] = Field(default_factory=list)
+    # Exact learned-model drivers (method EXACT_LOG_ODDS) or an explicit UNAVAILABLE notice.
+    # Absent when the rule policy produced the score.
+    explanation: dict[str, Any] | None = None
 
 
 class AnalysisResponse(StrictModel):
@@ -183,6 +186,7 @@ class AuthorshipFinding(StrictModel):
     summary: str
     features: dict[str, float] = Field(default_factory=dict)
     evidence: list[Evidence] = Field(default_factory=list)
+    explanation: dict[str, Any] | None = None
 
 
 class AuthorshipResponse(StrictModel):
@@ -197,3 +201,4 @@ class HealthResponse(BaseModel):
     semanticAvailable: bool
     authorshipAvailable: bool = True
     authorshipScoreCap: float = 54.0
+    bundleSha256: str | None = None

@@ -67,6 +67,9 @@ COPY_STYLES = ("exact", "exact", "exact", "light", "light", "rare", "paraphrase"
 PROHIBITED_DOMAINS = ("chegg.com", "coursehero.com", "studocu.com")
 PERMITTED_DOMAINS = ("university.edu", "docs.spring.io", "ocw.example.edu")
 UNCLASSIFIED_DOMAINS = ("wikipedia.org", "medium.com", "stackoverflow.com")
+# Misuse sites the exam's rule list does not name: the instructed condition is misuse, but the
+# evidence shows only an unclassified visit (rule lists are always incomplete).
+UNLISTED_MISUSE_DOMAINS = ("homework-answers.example", "solution-bank.example")
 
 
 def _pool(question_index: int) -> list[str]:
@@ -222,6 +225,11 @@ def _event_stream(
     return sorted(events, key=lambda event: event.occurredAt)
 
 
+POSITIVE_ARCHETYPES = frozenset(
+    {"prohibited_correlated", "prohibited_only", "sparse", "unlisted_misuse", "monitoring_dropout"}
+)
+
+
 def generate_incident_cohort(
     rng: random.Random,
     index: int,
@@ -254,6 +262,11 @@ def generate_incident_cohort(
         "prohibited_only",
         "sparse",
         "disconnected",
+        # Hard cases: the reference standard (instructed condition) and the observable evidence
+        # disagree, so no feature equals the label.
+        "unlisted_misuse",
+        "monitoring_dropout",
+        "unclassified_correlated",
     )
 
     for position in range(n):
@@ -284,6 +297,16 @@ def generate_incident_cohort(
                     final_offsets[(target_question + 1) % len(QUESTIONS)] = first + 400 + delta
         elif archetype == "sparse":
             visits = [(rng.choice(PROHIBITED_DOMAINS), rng.randint(300, 900))]
+        elif archetype in {"unlisted_misuse", "unclassified_correlated"}:
+            first = rng.randint(300, 2200)
+            pool = UNLISTED_MISUSE_DOMAINS if archetype == "unlisted_misuse" else UNCLASSIFIED_DOMAINS
+            visits = [(rng.choice(pool), first)]
+            final_offsets[rng.randrange(len(QUESTIONS))] = first + rng.randint(20, 100)
+        elif archetype == "monitoring_dropout":
+            # The extension stops reporting before the (unrecorded) prohibited visit.
+            cutoff = rng.randint(600, 1500)
+            hidden = cutoff + rng.randint(60, 600)
+            final_offsets[rng.randrange(len(QUESTIONS))] = min(hidden + rng.randint(20, 100), 3300)
 
         connected = archetype != "disconnected"
         events = [Event(eventType="EXTENSION_CONNECTED", occurredAt=start + timedelta(seconds=20))]
@@ -291,6 +314,12 @@ def generate_incident_cohort(
             events += [
                 Event(eventType="NAVIGATION", domain=domain, occurredAt=start + timedelta(seconds=offset))
                 for domain, offset in visits
+            ]
+        elif archetype == "monitoring_dropout":
+            events = [
+                event
+                for event in _event_stream(start, end, [])
+                if event.occurredAt <= start + timedelta(seconds=cutoff)
             ]
         elif connected:
             events = _event_stream(start, end, visits)
@@ -337,7 +366,7 @@ def generate_incident_cohort(
                 extensionConnected=connected,
             )
         )
-        labels[code] = 1 if archetype in {"prohibited_correlated", "prohibited_only", "sparse"} else 0
+        labels[code] = 1 if archetype in POSITIVE_ARCHETYPES else 0
 
     request = IncidentAnalysisRequest(
         examId=2000 + index,

@@ -207,4 +207,4 @@ def test_subgroup_report_measures_global_workload_and_suppresses_small_cells():
     assert groups["short"]["globalQueueAllocation"]["10-cases"]["reviewed"] == 0
     assert report["eligible"] == 41
     with pytest.raises(ValueError, match="unsupported subgroup"):
-        subgroup_report(rows, scores, group_fields=("language",))
+        subgroup_report(rows, scores, group_fields=("ethnicity",))

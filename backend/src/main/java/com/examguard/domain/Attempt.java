@@ -77,6 +77,10 @@ public class Attempt {
     @Column(name = "max_strikes", nullable = false)
     private Integer maxStrikes;
 
+    /** Copied from the exam at join, so a settings edit never changes a running attempt's rule. */
+    @Column(name = "terminate_on_strikes", nullable = false)
+    private boolean terminateOnStrikes = true;
+
     /** Exam duration copied at join, so later edits to the exam never move a running deadline. */
     @Column(name = "duration_minutes", nullable = false)
     private Integer durationMinutes;

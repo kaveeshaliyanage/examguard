@@ -52,6 +52,7 @@ still the per-exam candidate code, not the account email.
 | access_pin_hash | BCrypt hash of the 6-digit PIN, nullable; plaintext is never stored |
 | access_pin_issued_at, access_pin_sent_at | issue time and time every current-generation email was accepted |
 | requires_preflight | boolean, default true; supervised pre-exam window |
+| terminate_on_strikes | boolean, default true (V12); false records focus-loss strikes without ending the attempt |
 | created_at | |
 
 ### `exam_enrollment`
@@ -150,6 +151,7 @@ polling and per-exam delivery history.
 | extension_connected | set by `EXTENSION_CONNECTED` event |
 | late_submission | legacy compatibility flag; new canonical submissions set it false |
 | strike_count, max_strikes | focus-loss count and configured limit |
+| terminate_on_strikes | copied from the exam at join (V12); false records strikes past the limit without terminating |
 | terminated_at, termination_reason | set when the strike limit ends the attempt |
 | score_points, max_points, graded_at, released_at | result totals and release gate |
 | created_at | |

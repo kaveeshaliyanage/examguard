@@ -41,10 +41,12 @@ class PawsPair:
     label: int
     split: str
     source_group: str = ""
+    language: str = "en"
+    prefix: str = "paws"
 
     @property
     def unit_id(self) -> str:
-        return f"paws:{sha256_value(_pair_key(self))[:20]}"
+        return f"{self.prefix}:{sha256_value(_pair_key(self))[:20]}"
 
 
 @dataclass(frozen=True)
@@ -101,7 +103,8 @@ def _source_groups(pairs: list[PawsPair]) -> dict[tuple[str, str], str]:
     return {key: identifiers[find(key[0])] for key in keys}
 
 
-def _prepare_pairs(pairs: list[PawsPair]) -> tuple[list[PawsPair], list[dict], dict]:
+def prepare_pairs(pairs: list[PawsPair]) -> tuple[list[PawsPair], list[dict], dict]:
+    """Exclude short, conflicting, duplicated and cross-split pairs; count every exclusion."""
     eligible: list[PawsPair] = []
     excluded: list[dict] = []
     short_sentence_rows = 0
@@ -200,7 +203,7 @@ def load_paws(
                 count += 1
         files[split] = {"file": filename, "sha256": digest, "rows": count}
 
-    scorable, excluded, audit = _prepare_pairs(pairs)
+    scorable, excluded, audit = prepare_pairs(pairs)
     provenance = {
         "datasetId": "paws-paraphrase",
         "source": PAWS_DATASET,
@@ -278,6 +281,9 @@ def benchmark_rows(
     pairs: list[PawsPair],
     lexical: list[float],
     semantic: list[float] | None,
+    *,
+    source: str = PAWS_DATASET,
+    license: str = PAWS_LICENSE,
 ) -> list[dict]:
     if len(pairs) != len(lexical) or semantic is not None and len(pairs) != len(semantic):
         raise ValueError("PAWS pairs and scores must have equal length")
@@ -294,6 +300,7 @@ def benchmark_rows(
                 "split": pair.split,
                 "label": pair.label,
                 "questionType": "PARAPHRASE",
+                "language": pair.language,
                 "answerLengthBand": _answer_length_band(pair),
                 "features": {
                     "lexical": round(float(lexical[index]), 8),
@@ -303,8 +310,8 @@ def benchmark_rows(
                 "timingAvailable": False,
                 "external": True,
                 "scorable": True,
-                "source": PAWS_DATASET,
-                "license": PAWS_LICENSE,
+                "source": source,
+                "license": license,
             }
         )
     return rows

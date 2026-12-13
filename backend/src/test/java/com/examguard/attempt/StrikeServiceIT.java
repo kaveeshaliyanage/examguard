@@ -94,6 +94,52 @@ class StrikeServiceIT extends ApiTestBase {
     }
 
     @Test
+    void recordOnlyExamCountsStrikesPastTheLimitWithoutTerminating() throws Exception {
+        Exam exam = openExam();
+        exam.setTerminateOnStrikes(false);
+        examRepository.save(exam);
+        JsonNode joined = join(exam);
+        long attemptId = joined.get("attemptId").asLong();
+        long questionId = joined.get("answers").get(0).get("questionId").asLong();
+        String token = "Bearer " + joined.get("sessionToken").asText();
+        assertThat(joined.get("exam").get("terminateOnStrikes").asBoolean()).isFalse();
+
+        for (int i = 1; i <= 4; i++) {
+            signal(token, attemptId, "episode-" + i, "FOCUS_LOSS")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.strikeCount").value(i))
+                    .andExpect(jsonPath("$.terminateOnStrikes").value(false))
+                    .andExpect(jsonPath("$.terminated").value(false))
+                    .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+        }
+
+        // Re-enabling termination on the exam does not change the running attempt's snapshot.
+        exam.setTerminateOnStrikes(true);
+        examRepository.save(exam);
+        signal(token, attemptId, "episode-5", "FOCUS_LOSS")
+                .andExpect(jsonPath("$.strikeCount").value(5))
+                .andExpect(jsonPath("$.terminated").value(false));
+
+        save(token, attemptId, questionId, "still answering", 1).andExpect(status().isOk());
+        mvc.perform(get("/api/attempts/" + attemptId).header("Authorization", token))
+                .andExpect(jsonPath("$.terminateOnStrikes").value(false))
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+    }
+
+    @Test
+    void cameraGazeAndNoiseSignalsAreRefused() throws Exception {
+        Exam exam = openExam();
+        JsonNode joined = join(exam);
+        long attemptId = joined.get("attemptId").asLong();
+        String token = "Bearer " + joined.get("sessionToken").asText();
+
+        for (String retired : new String[] {"GAZE_AWAY", "GAZE_RETURN", "CAMERA_LOST", "NOISE_HIGH"}) {
+            signal(token, attemptId, "retired-" + retired, retired).andExpect(status().isBadRequest());
+        }
+        assertThat(integrityEventRepository.countByAttemptId(attemptId)).isZero();
+    }
+
+    @Test
     void nonFocusLossSignalsAreStoredWithoutStrikes() throws Exception {
         Exam exam = openExam();
         JsonNode joined = join(exam);

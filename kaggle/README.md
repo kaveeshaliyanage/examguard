@@ -103,11 +103,42 @@ mlflow ui --backend-store-uri file:./mlruns
 MLflow 3.18 requires this explicit opt-in for its local filesystem backend. The tracking helper
 sets it automatically for benchmark runs.
 
+## External research benchmarks
+
+`kaggle/notebooks/external_benchmarks.ipynb` (`examguard-external-benchmarks`, private, CPU by
+default) runs every benchmark-only study in one session against the hash-verified code snapshot
+`examguard-research-code`:
+
+| Study | Runner |
+| --- | --- |
+| PAWS | `python -m app.research.run_benchmark --dataset paws` |
+| PAWS-X, MiniLM and multilingual encoder | `python -m app.research.run_benchmark --dataset paws-x --download` |
+| SemEval-2013 Task 7 reference agreement | `python -m app.research.run_benchmark --dataset semeval-sag` |
+| Null workload + injected copies | `python -m app.research.null_workload` |
+| Gutenberg authorship verification | `python -m app.research.authorship_benchmark` |
+
+```bash
+cd ai
+# 1. upload the code snapshot (private; file-level SHA-256 manifest)
+python -m app.training.kaggle_publish benchmark-code --message "<what changed>"
+# 2. push and run the combined notebook (add --gpu to request a GPU)
+python -m app.training.kaggle_publish external-notebook   --code-dataset <owner>/examguard-research-code
+# 3. download and verify every bundle before quoting a number
+kaggle kernels output <owner>/examguard-external-benchmarks -p ../research-runs/<date>
+python -m app.research.tracking verify ../research-runs/<date>/reports/<study>
+```
+
+Kaggle unpacks uploaded `.tar.gz` files, so the notebook copies `code/app` when the archive is
+absent and verifies every file against `code-manifest.json` either way. PAWS-X is fetched inside
+the notebook from a pinned Hugging Face revision and checked against per-file SHA-256 values.
+
 ## Public benchmark boundary
 
 - PAWS (`thedevastator/the-paws-dataset-for-paraphrase-identification`) is a CC0 paraphrase
   benchmark. It can evaluate lexical/semantic sentence-pair ranking, not exam misconduct.
-- SemEval 2013 Task 7 (`uppulurimadhuri/semeval2013-task-7-sag`) is DbCL-1.0. It remains blocked
-  from publication until its licence obligations are explicitly reviewed.
+- SemEval 2013 Task 7 (`uppulurimadhuri/semeval2013-task-7-sag`) is DbCL-1.0. The owner approved
+  private benchmark-only use on 2026-12-04 (aggregate metrics, attribution, no redistribution);
+  see `docs/DATASET_CARDS.md`.
+- PAWS-X (pinned Hugging Face revision) and Project Gutenberg passages (CC0) are benchmark-only.
 - Public benchmark models, metrics, and bundles use a separate output namespace and never
   overwrite `pair_fusion.joblib` or `incident_fusion.joblib`.

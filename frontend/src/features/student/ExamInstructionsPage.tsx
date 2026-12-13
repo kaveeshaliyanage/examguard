@@ -106,6 +106,7 @@ export function ExamInstructionsPage() {
   }
 
   const maxStrikes = state.maxStrikes ?? state.exam.maxStrikes ?? 3;
+  const terminateOnStrikes = state.terminateOnStrikes ?? state.exam.terminateOnStrikes ?? true;
   const instructions = state.exam.instructions?.trim();
 
   return (
@@ -135,7 +136,11 @@ export function ExamInstructionsPage() {
               variant="outlined"
               label={`Started ${formatDateTime(state.startedAt)}`}
             />
-            <Chip size="small" variant="outlined" label={`${maxStrikes} strikes allowed`} />
+            <Chip
+              size="small"
+              variant="outlined"
+              label={terminateOnStrikes ? `${maxStrikes} strikes allowed` : 'Focus losses recorded only'}
+            />
           </Stack>
         </Box>
 
@@ -223,10 +228,19 @@ export function ExamInstructionsPage() {
             Strike policy
           </Typography>
           <Typography variant="body2" gutterBottom>
-            Leaving the exam window is recorded as a focus loss. You may lose focus{' '}
-            {Math.max(0, maxStrikes - 1)} time{maxStrikes - 1 === 1 ? '' : 's'}. On focus loss{' '}
-            {maxStrikes} of {maxStrikes}, the attempt is terminated automatically and cannot be
-            submitted.
+            {terminateOnStrikes ? (
+              <>
+                Leaving the exam window is recorded as a focus loss. You may lose focus{' '}
+                {Math.max(0, maxStrikes - 1)} time{maxStrikes - 1 === 1 ? '' : 's'}. On focus loss{' '}
+                {maxStrikes} of {maxStrikes}, the attempt is terminated automatically and cannot be
+                submitted.
+              </>
+            ) : (
+              <>
+                Leaving the exam window is recorded as a focus loss. This exam never ends your
+                attempt because of focus losses; the record is kept for review only.
+              </>
+            )}
           </Typography>
           <Typography variant="body2">
             A blocking warning appears when you return. Reading it and pressing “Resume exam” does not

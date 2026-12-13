@@ -175,6 +175,7 @@ export interface ExamDetail {
   durationMinutes: number;
   allowExtension: boolean;
   maxStrikes?: number;
+  terminateOnStrikes?: boolean;
   instructions?: string | null;
   opensAt: string | null;
   closesAt: string | null;
@@ -209,6 +210,7 @@ export interface UpdateExamInput {
   durationMinutes: number;
   allowExtension: boolean;
   maxStrikes: number;
+  terminateOnStrikes: boolean;
   instructions: string | null;
   opensAt: string | null;
   closesAt: string | null;
@@ -268,6 +270,8 @@ export interface AnalysisRun {
   id: number;
   status: AnalysisStatus;
   modelVersion: string | null;
+  /** SHA-256 of the verified learned-model bundle; null when the rule policy scored the run. */
+  modelBundleSha256?: string | null;
   inputHash: string | null;
   error: string | null;
   findingsCreated: number;
@@ -348,7 +352,29 @@ export interface FindingDetail {
   decisions: DecisionView[];
   pairContext: PairContext | null;
   incidentContext: IncidentContext | null;
+  /** Learned-model explanation; null or absent when the rule policy scored the finding. */
+  explanation?: ModelExplanation | null;
 }
+
+export interface ModelDriver {
+  feature: string;
+  /** Additive log-odds contribution relative to the training mean of the feature. */
+  logOdds: number;
+  direction: 'raises' | 'lowers' | 'neutral';
+}
+
+export type ModelExplanation =
+  | {
+      method: 'EXACT_LOG_ODDS';
+      units?: string;
+      baselineLogOdds: number;
+      logOdds: number;
+      modelProbability: number;
+      drivers: ModelDriver[];
+      omittedFeatures?: number;
+      policyCap?: { applied: boolean; cap: number | null };
+    }
+  | { method: 'UNAVAILABLE'; reason: string; drivers?: ModelDriver[] };
 
 export interface AuditEntry {
   id: number;
@@ -375,6 +401,8 @@ export interface ExamForAttempt {
   durationMinutes: number;
   instructions: string;
   maxStrikes: number;
+  /** Absent from older servers: treat as true (the attempt ends at the limit). */
+  terminateOnStrikes?: boolean;
   questions: ExamQuestion[];
 }
 
@@ -409,6 +437,7 @@ export interface AttemptState {
   extensionConnected: boolean;
   strikeCount: number;
   maxStrikes: number;
+  terminateOnStrikes?: boolean;
   terminatedAt: string | null;
   terminationReason: string | null;
   exam: ExamForAttempt;
@@ -462,6 +491,7 @@ export interface CreateExamInput {
   durationMinutes: number;
   allowExtension: boolean;
   maxStrikes: number;
+  terminateOnStrikes?: boolean;
   instructions: string | null;
   opensAt: string | null;
   closesAt: string | null;
@@ -539,6 +569,7 @@ export interface ExamPinResult {
 export interface IntegritySignalResponse {
   strikeCount: number;
   maxStrikes: number;
+  terminateOnStrikes?: boolean;
   terminated: boolean;
   status: AttemptStatus;
 }
@@ -588,6 +619,7 @@ export interface ReportIntegrityEvent {
 export interface ReportIntegrity {
   strikes: number;
   maxStrikes: number;
+  strikeLimitEnforced?: boolean;
   terminatedAt: string | null;
   events: ReportIntegrityEvent[];
 }

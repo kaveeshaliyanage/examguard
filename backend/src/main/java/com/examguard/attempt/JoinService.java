@@ -264,6 +264,7 @@ public class JoinService {
         attempt.setStartedAt(now);
         attempt.setLastSeenAt(now);
         attempt.setMaxStrikes(exam.getMaxStrikes());
+        attempt.setTerminateOnStrikes(exam.isTerminateOnStrikes());
         attempt.setDurationMinutes(exam.getDurationMinutes());
         if (!exam.isRequiresPreflight()) {
             attempt.setActiveStartedAt(now);
@@ -286,7 +287,8 @@ public class JoinService {
                         questionJson.content(question)))
                 .toList();
         return new ExamForAttempt(exam.getId(), exam.getCode(), exam.getTitle(),
-                AttemptClock.durationMinutes(attempt), exam.getInstructions(), exam.getMaxStrikes(), questions);
+                AttemptClock.durationMinutes(attempt), exam.getInstructions(), exam.getMaxStrikes(),
+                attempt.isTerminateOnStrikes(), questions);
     }
 
     List<AnswerView> latestAnswers(Attempt attempt) {

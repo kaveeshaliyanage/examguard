@@ -114,3 +114,32 @@ def test_publish_benchmark_notebook_uses_public_paws_and_verified_code_snapshot(
         if cell["cell_type"] == "code":
             source = cell["source"]
             compile("".join(source) if isinstance(source, list) else source, "paws_benchmark.ipynb", "exec")
+
+
+def test_publish_external_notebook_attaches_public_data_and_code_only(tmp_path, monkeypatch):
+    monkeypatch.setattr(kaggle_publish, "username", lambda: "test-owner")
+    pushed = []
+    monkeypatch.setattr(kaggle_publish, "_run", lambda *args, **kwargs: pushed.append(args))
+    reference = kaggle_publish.publish_external_notebook(
+        "test-owner/examguard-research-code", tmp_path / "build"
+    )
+    assert reference == "test-owner/examguard-external-benchmarks"
+    assert pushed == [("kernels", "push", "-p", str(tmp_path / "build"))]
+    metadata = json.loads((tmp_path / "build" / "kernel-metadata.json").read_text(encoding="utf-8"))
+    assert metadata["is_private"] is True
+    assert metadata["enable_gpu"] is False
+    assert metadata["dataset_sources"] == [
+        *kaggle_publish.EXTERNAL_PUBLIC_DATASETS,
+        "test-owner/examguard-research-code",
+    ]
+    notebook = json.loads((tmp_path / "build" / "external_benchmarks.ipynb").read_text(encoding="utf-8"))
+    sources = []
+    for cell in notebook["cells"]:
+        if cell["cell_type"] == "code":
+            source = cell["source"]
+            source = "".join(source) if isinstance(source, list) else source
+            compile(source, "external_benchmarks.ipynb", "exec")
+            sources.append(source)
+    joined = "\n".join(sources)
+    for study in ("paws", "paws-x-minilm", "paws-x-multilingual", "semeval", "null-workload", "gutenberg"):
+        assert f'"{study}"' in joined

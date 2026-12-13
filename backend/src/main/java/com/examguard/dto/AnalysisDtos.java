@@ -105,7 +105,8 @@ public final class AnalysisDtos {
             double probability,
             String summary,
             Map<String, Object> features,
-            List<EvidenceResult> evidence) {
+            List<EvidenceResult> evidence,
+            Map<String, Object> explanation) {
     }
 
     public record AuthorshipResponse(
@@ -131,7 +132,23 @@ public final class AnalysisDtos {
             String priorityBand,
             String summary,
             boolean coverageWarning,
-            List<EvidenceResult> evidence) {
+            List<EvidenceResult> evidence,
+            Map<String, Object> explanation) {
+
+        /** Rule-produced findings carry no model explanation. */
+        public FindingResult(
+                String type,
+                String candidateA,
+                String candidateB,
+                Long questionId,
+                double priorityScore,
+                String priorityBand,
+                String summary,
+                boolean coverageWarning,
+                List<EvidenceResult> evidence) {
+            this(type, candidateA, candidateB, questionId, priorityScore, priorityBand, summary,
+                    coverageWarning, evidence, null);
+        }
     }
 
     public record AnalysisResponse(

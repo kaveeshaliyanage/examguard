@@ -11,6 +11,7 @@ import { AppShell } from '../../components/AppShell';
 import { CoverageBanner } from '../../components/CoverageBanner';
 import { EvidenceCard } from '../../components/EvidenceCard';
 import { LoadingBlock } from '../../components/LoadingBlock';
+import { ModelDriversCard } from '../../components/ModelDriversCard';
 import { ReviewPriority } from '../../components/ReviewPriority';
 import { StatusChip } from '../../components/StatusChip';
 import { toQuestionMap } from '../../components/evidence/questions';
@@ -105,6 +106,7 @@ export function FindingDetailPage() {
             <Grid container spacing={3}>
               <Grid item xs={12} lg={7}>
                 <Stack spacing={2}>
+                  <ModelDriversCard explanation={finding.explanation} />
                   <Typography variant="h6">Evidence</Typography>
                   {visibleEvidence.length === 0 ? (
                     <Typography variant="body2" color="text.secondary">

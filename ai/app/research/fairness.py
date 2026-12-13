@@ -9,6 +9,8 @@ from typing import Iterable
 from .metrics import DEFAULT_BUDGETS, budget_count, evaluate_scores
 
 SUBGROUP_FIELDS = (
+    "language",
+    "subject",
     "questionType",
     "answerLengthBand",
     "coverageBand",

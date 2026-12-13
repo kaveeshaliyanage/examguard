@@ -8,6 +8,7 @@ from __future__ import annotations
 import time
 
 from ..config import settings
+from ..model_identity import current_identity
 from ..features.fusion import fuse_pair, pair_weights
 from ..features.pair_rows import build_pair_rows
 from ..schemas import AnalysisResponse, Finding, PairAnalysisRequest
@@ -61,6 +62,7 @@ def analyze_pairs(
                     row.coverage_warning,
                     row.substantive,
                 ),
+                explanation=fusion.explanation,
             )
         )
 
@@ -69,7 +71,7 @@ def analyze_pairs(
 
     elapsed = round((time.perf_counter() - started) * 1000, 2)
     return AnalysisResponse(
-        modelVersion=request.modelVersion,
+        modelVersion=current_identity()["modelVersion"],
         findings=findings,
         stats={
             "kind": "pairs",
@@ -80,6 +82,8 @@ def analyze_pairs(
             "lexicalBackend": row_set.lexical_backend,
             "semanticAvailable": row_set.semantic_available,
             "fusionMode": "learned" if settings.use_learned_fusion else "rules",
+            "modelIdentity": current_identity(),
+            "requestedModelVersion": request.modelVersion,
             "weights": pair_weights(row_set.semantic_available),
             "threshold": settings.min_pair_priority,
             "elapsedMs": elapsed,

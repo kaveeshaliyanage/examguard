@@ -112,7 +112,12 @@
 </div>
 
 <h2>Session integrity</h2>
-<div class="line" th:text="'Focus losses recorded: ' + ${integrity.strikes} + ' of ' + ${integrity.maxStrikes} + ' allowed'">
+<div class="line" th:if="${integrity.strikeLimitEnforced}"
+     th:text="'Focus losses recorded: ' + ${integrity.strikes} + ' of ' + ${integrity.maxStrikes} + ' allowed'">
+    Focus losses
+</div>
+<div class="line" th:unless="${integrity.strikeLimitEnforced}"
+     th:text="'Focus losses recorded: ' + ${integrity.strikes} + ' (the exam does not end attempts on focus loss)'">
     Focus losses
 </div>
 <div class="line" th:if="${integrity.terminatedAt != null}"

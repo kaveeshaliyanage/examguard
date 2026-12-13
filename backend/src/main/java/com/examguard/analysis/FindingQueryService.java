@@ -124,7 +124,19 @@ public class FindingQueryService {
                                 : null,
                 isPair || isAuthorship
                         ? null
-                        : contextBuilder.incidentContext(finding.getExam(), finding.getCandidateA()));
+                        : contextBuilder.incidentContext(finding.getExam(), finding.getCandidateA()),
+                explanation(finding.getExplanationJson()));
+    }
+
+    private Map<String, Object> explanation(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(json, new TypeReference<Map<String, Object>>() { });
+        } catch (JsonProcessingException ex) {
+            return Map.of("method", "UNAVAILABLE", "reason", "Stored explanation could not be read.");
+        }
     }
 
     public Finding findFinding(Long findingId) {

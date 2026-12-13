@@ -78,6 +78,9 @@ class ResearchUnit(StrictModel):
     cohortId: str
     candidateGroupId: str
     authorId: str | None = None
+    # Broad, voluntary, evaluation-only subgroup fields; never inferred. Use None when unknown.
+    language: str | None = None
+    subject: str | None = None
     questionType: str | None = None
     answerLengthBand: str | None = None
     substantiveQuestions: int | None = Field(default=None, ge=0)

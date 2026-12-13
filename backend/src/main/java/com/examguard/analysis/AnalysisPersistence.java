@@ -21,6 +21,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Component
@@ -98,12 +99,25 @@ public class AnalysisPersistence {
         finding.setCoverageWarning(result.coverageWarning());
         finding.setStatus(FindingStatus.OPEN);
         finding.setSummary(result.summary());
+        finding.setExplanationJson(explanationJson(result.explanation()));
         findingRepository.save(finding);
 
         for (EvidenceResult evidence : result.evidence()) {
             evidenceRepository.save(toEvidence(finding, evidence));
         }
         return true;
+    }
+
+    private String explanationJson(Map<String, Object> explanation) {
+        if (explanation == null || explanation.isEmpty()) {
+            return null;
+        }
+        try {
+            return objectMapper.writeValueAsString(explanation);
+        } catch (JsonProcessingException ex) {
+            log.warn("Dropping an unserialisable model explanation");
+            return null;
+        }
     }
 
     private boolean hasValidCandidateSet(FindingType type, FindingResult result) {

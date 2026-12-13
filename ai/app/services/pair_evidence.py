@@ -25,7 +25,7 @@ def pair_evidence(
             evidence.append(
                 Evidence(
                     source="SIMILARITY",
-                    weight=fusion.contributions["lexical"],
+                    weight=fusion.rule_weight("lexical"),
                     questionId=top["questionId"],
                     detail=(
                         f"Lexical overlap is above this question's cohort baseline "
@@ -41,7 +41,7 @@ def pair_evidence(
         evidence.append(
             Evidence(
                 source="SIMILARITY",
-                weight=fusion.contributions["semantic"],
+                weight=fusion.rule_weight("semantic"),
                 questionId=top["questionId"],
                 detail=(
                     f"Embedding similarity is above the cohort baseline "
@@ -56,7 +56,7 @@ def pair_evidence(
         evidence.append(
             Evidence(
                 source="PATTERN",
-                weight=fusion.contributions["rare"],
+                weight=fusion.rule_weight("rare"),
                 detail=(
                     "Distinctive wording appears in both answers: "
                     + "; ".join(examples[:4])
@@ -75,7 +75,7 @@ def pair_evidence(
         evidence.append(
             Evidence(
                 source="PATTERN",
-                weight=fusion.contributions["cross"],
+                weight=fusion.rule_weight("cross"),
                 detail=(
                     "The same rare wording appears under different questions, which is harder to "
                     "explain by question wording: " + "; ".join(pattern.cross_shingles[:3]) + "."
@@ -93,7 +93,7 @@ def pair_evidence(
         evidence.append(
             Evidence(
                 source="TIMING",
-                weight=fusion.contributions["timing"],
+                weight=fusion.rule_weight("timing"),
                 questionId=timing.aligned[0].questionId if timing.aligned else None,
                 detail=(
                     f"{len(timing.aligned)} content-changing revisions align within the timing "

@@ -19,6 +19,17 @@ PUBLIC_KAGGLE_LICENSES = {
     "mit",
     "apache-2.0",
 }
+# Licences outside the open list above that the project owner reviewed explicitly. Each entry
+# allows aggregate-only benchmark bundles (metrics, hashes, provenance); never the data itself.
+REVIEWED_BENCHMARK_LICENSES = {
+    "dbcl-1.0": (
+        "2026-12-04 owner review: SemEval-2013 Task 7 (SciEntsBank) private benchmark-only use, "
+        "aggregate metrics, attribution, no redistribution"
+    ),
+    "paws-x terms (free use for any purpose; acknowledge google llc)": (
+        "2026-12-04 owner review: PAWS-X benchmark-only use with acknowledgement of Google LLC"
+    ),
+}
 
 
 def canonical_json(value: Any) -> str:
@@ -105,5 +116,9 @@ def write_manifest(path: Path, manifest: ResearchManifest) -> None:
 def ensure_kaggle_allowed(manifest: ResearchManifest) -> None:
     if manifest.intendedUse not in {"SYNTHETIC_REGRESSION", "PUBLIC_BENCHMARK"}:
         raise ValueError("consented, mock-study, and pilot data must not be uploaded to Kaggle")
-    if manifest.license.lower() not in PUBLIC_KAGGLE_LICENSES:
-        raise ValueError(f"licence {manifest.license!r} requires explicit Kaggle publication review")
+    license = manifest.license.lower()
+    if license in PUBLIC_KAGGLE_LICENSES:
+        return
+    if license in REVIEWED_BENCHMARK_LICENSES and manifest.intendedUse == "PUBLIC_BENCHMARK":
+        return
+    raise ValueError(f"licence {manifest.license!r} requires explicit Kaggle publication review")

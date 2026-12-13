@@ -36,7 +36,8 @@ def authorship_evidence(result: AuthorshipResult, features: dict[str, float]) ->
         evidence.append(
             Evidence(
                 source="AUTHORSHIP",
-                weight=contribution,
+                # Rule weights are not a learned model's reasons; hide them when learned.
+                weight=0.0 if result.learned else contribution,
                 detail=detail,
                 metadata={
                     "signal": signal,
@@ -51,7 +52,7 @@ def authorship_evidence(result: AuthorshipResult, features: dict[str, float]) ->
         evidence.append(
             Evidence(
                 source="AUTHORSHIP",
-                weight=round(sum(result.contributions.values()), 2),
+                weight=0.0 if result.learned else round(sum(result.contributions.values()), 2),
                 detail="No single stylometric signal stood out; priority stays in the low band.",
                 metadata={"signals": {k: round(v, 4) for k, v in result.signals.items()}},
             )

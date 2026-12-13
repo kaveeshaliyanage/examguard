@@ -86,6 +86,7 @@ export function AttemptEditor({
   const [flagged, setFlagged] = useState<Set<number>>(() => new Set());
   const [strikeCount, setStrikeCount] = useState(state.strikeCount ?? 0);
   const [maxStrikes, setMaxStrikes] = useState(state.maxStrikes ?? state.exam.maxStrikes ?? 3);
+  const terminateOnStrikes = state.terminateOnStrikes ?? state.exam.terminateOnStrikes ?? true;
   const [terminated, setTerminated] = useState(state.status === 'TERMINATED');
   const [termination, setTermination] = useState({
     at: state.terminatedAt,
@@ -249,7 +250,9 @@ export function AttemptEditor({
   );
 
   const remainingStrikes = Math.max(0, maxStrikes - strikeCount);
-  const tone = integrityTones[integrityToneFor(remainingStrikes, maxStrikes)];
+  const tone = terminateOnStrikes
+    ? integrityTones[integrityToneFor(remainingStrikes, maxStrikes)]
+    : integrityTones.safe;
   const resumed = !resumeDismissed && state.answers.some((answer) => answer.text.trim().length > 0);
 
   const goTo = (offset: number) => {
@@ -307,8 +310,12 @@ export function AttemptEditor({
           <SaveIndicator status={autosave.overallStatus} lastSavedAt={autosave.lastSavedAt} />
           <Chip
             size="small"
-            label={`Strikes ${strikeCount} / ${maxStrikes} · ${remainingStrikes} left`}
-            aria-label="Strikes remaining"
+            label={
+              terminateOnStrikes
+                ? `Strikes ${strikeCount} / ${maxStrikes} · ${remainingStrikes} left`
+                : `Focus losses recorded ${strikeCount}`
+            }
+            aria-label={terminateOnStrikes ? 'Strikes remaining' : 'Focus losses recorded'}
             sx={{
               bgcolor: tone.soft,
               color: tone.text,
@@ -497,6 +504,7 @@ export function AttemptEditor({
         open={warning !== null}
         strikeCount={warning ?? strikeCount}
         maxStrikes={maxStrikes}
+        terminateOnStrikes={terminateOnStrikes}
         onResume={() => {
           setWarning(null);
           void autosave

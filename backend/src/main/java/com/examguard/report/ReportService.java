@@ -150,6 +150,7 @@ public class ReportService {
         IntegrityReport integrity = new IntegrityReport(
                 attempt.getStrikeCount() == null ? 0 : attempt.getStrikeCount(),
                 attempt.getMaxStrikes() == null ? 0 : attempt.getMaxStrikes(),
+                attempt.isTerminateOnStrikes(),
                 attempt.getTerminatedAt(),
                 events.stream()
                         .map(event -> new IntegritySignal(event.getSignal().name(), event.getOccurredAt()))
@@ -225,6 +226,7 @@ public class ReportService {
         Map<String, Object> integrity = new LinkedHashMap<>();
         integrity.put("strikes", report.integrity().strikes());
         integrity.put("maxStrikes", report.integrity().maxStrikes());
+        integrity.put("strikeLimitEnforced", report.integrity().strikeLimitEnforced());
         integrity.put("terminatedAt", format(report.integrity().terminatedAt()));
         integrity.put("events", report.integrity().events().stream().map(event -> Map.of(
                 "signal", event.signal(),

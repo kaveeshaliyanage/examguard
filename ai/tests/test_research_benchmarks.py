@@ -133,7 +133,9 @@ def test_paws_benchmark_emits_verified_aggregate_only_bundle(tmp_path, monkeypat
     result = run_benchmark.run_paws_benchmark(data, out, bootstrap_iterations=0)
     bundle = verify_bundle(out)
     assert len(bundle["artifacts"]) == 8
-    assert set(result["methods"]) == {"lexical", "semantic", "combined", "prevalence", "random"}
+    assert set(result["methods"]) == {
+        "lexical", "semantic", "combined", "logistic_lexical", "logistic", "prevalence", "random"
+    }
     assert all(value["status"] == "EVALUATED" for value in result["methods"].values())
     assert all(value["thresholdSource"].startswith("VALIDATION") for value in result["methods"].values())
 
@@ -164,4 +166,6 @@ def test_paws_benchmark_reports_missing_semantics_without_faking_ablation(tmp_pa
     assert result["methods"]["lexical"]["status"] == "EVALUATED"
     assert result["methods"]["semantic"]["status"] == "UNAVAILABLE"
     assert result["methods"]["combined"]["status"] == "UNAVAILABLE"
+    assert result["methods"]["logistic"]["status"] == "UNAVAILABLE"
+    assert result["methods"]["logistic_lexical"]["status"] == "EVALUATED"
     verify_bundle(out)

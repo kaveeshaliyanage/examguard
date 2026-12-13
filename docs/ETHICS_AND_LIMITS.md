@@ -81,9 +81,28 @@ real students.
 - Instructed-sharing pilots must be clearly framed, ungraded, debriefed and approved.
 - Do not publish identifiable data or free-text answers without consent.
 - Report limitations, false positives and coverage failures with the results.
+- Real-cohort work follows [RESEARCH_PROTOCOL.md](RESEARCH_PROTOCOL.md) and
+  [LABELLING_PROTOCOL.md](LABELLING_PROTOCOL.md); no real student data is collected until every
+  gate there is met, and pilot data never goes to Kaggle.
+- Public benchmarks support claims about feature behaviour only, never about misconduct. Current
+  evidence and its failure modes are in [RESEARCH_MODEL_CARD.md](RESEARCH_MODEL_CARD.md).
 
 ## Red lines
 
-Do not add: lock-down browsers, webcam/microphone monitoring, keystroke logging, screenshot capture,
-social-media checks, automated sanctions, or a "cheating probability" display. These change the
-project's ethical and legal character and are outside its stated purpose.
+Do not add: lock-down browsers, webcam/microphone monitoring during an attempt, keystroke logging,
+screenshot capture, social-media checks, automated sanctions, or a "cheating probability" display.
+These change the project's ethical and legal character and are outside its stated purpose.
+
+How the existing features stay inside these lines:
+
+- **Pre-exam check-in, not monitoring.** With `requiresPreflight=true` the wizard samples ambient
+  sound once for 2 s (a level, no recording), runs a one-off face/gaze heuristic and takes one
+  identity photo before the timer starts. Camera and microphone are released before the exam
+  begins. The photo is encrypted, expires after `PHOTO_RETENTION_DAYS` and can be deleted by the
+  owner. The server refuses camera, gaze and noise signals during an attempt (`400`). Use the
+  check-in only where a supervised identity check is lawful and announced; turn it off
+  (`requiresPreflight=false`) otherwise, and always for research exams.
+- **Focus-loss termination is an exam rule, set by staff, not an inference.** It is announced
+  before the exam, depends only on counted window exits, and can be switched off per exam
+  (`terminateOnStrikes=false`), which research and practice exams must do. Review priority and
+  findings never terminate, grade or sanction.

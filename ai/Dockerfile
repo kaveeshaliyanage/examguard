@@ -16,6 +16,9 @@ RUN if [ "$INSTALL_SEMANTIC" = "true" ]; then \
     fi
 
 COPY app ./app
+# Unprivileged runtime user; HOME is writable for the optional semantic model cache.
+RUN useradd --create-home --uid 10001 examguard
+USER examguard
 
 EXPOSE 8000
 
