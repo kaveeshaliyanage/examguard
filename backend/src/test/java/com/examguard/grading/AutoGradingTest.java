@@ -88,6 +88,30 @@ class AutoGradingTest extends ApiTestBase {
         assertThat(graded.getScorePoints()).isEqualByComparingTo("0.00");
     }
 
+    @Test
+    void trueFalseGradesCanonicalAndLegacyKeys() {
+        User owner = staff(Role.LECTURER);
+        Exam exam = exam(owner, uniqueCode(), ExamStatus.OPEN);
+        Question canonical = choice(exam, 1, QuestionType.TRUE_FALSE, "1.00", "TRUE");
+        Question legacy = choice(exam, 2, QuestionType.TRUE_FALSE, "1.00", "B");
+
+        Attempt attempt = answered(exam, "AG-7", canonical, "[\"TRUE\"]");
+        AnswerRevision legacyAnswer = new AnswerRevision();
+        legacyAnswer.setAttempt(attempt);
+        legacyAnswer.setQuestion(legacy);
+        legacyAnswer.setRevisionNo(1);
+        legacyAnswer.setText("");
+        legacyAnswer.setSelectedOptions("[\"FALSE\"]");
+        legacyAnswer.setClientSeq(1L);
+        legacyAnswer.setSavedAt(Instant.now());
+        revisionRepository.save(legacyAnswer);
+
+        gradingService.autoGrade(attempt);
+
+        assertThat(awarded(attempt, canonical)).isEqualByComparingTo("1.00");
+        assertThat(awarded(attempt, legacy)).isEqualByComparingTo("1.00");
+    }
+
     private BigDecimal awarded(Attempt attempt, Question question) {
         AnswerGrade grade = gradeRepository
                 .findByAttemptIdAndQuestionId(attempt.getId(), question.getId())

@@ -10,6 +10,7 @@ import com.examguard.domain.Question;
 import com.examguard.domain.QuestionType;
 import com.examguard.exam.QuestionJson;
 import com.examguard.exam.QuestionPayloads.AnswerKey;
+import com.examguard.exam.TrueFalse;
 import com.examguard.grading.GradingDtos.GradeRequest;
 import com.examguard.grading.GradingDtos.GradeResponse;
 import com.examguard.grading.GradingDtos.GradingRow;
@@ -266,8 +267,9 @@ public class GradingService {
         }
         BigDecimal points = question.getPoints() == null ? ZERO : question.getPoints();
         return switch (question.getType()) {
-            case SINGLE_CHOICE, TRUE_FALSE ->
-                    expected.equals(selected) ? scale(points) : ZERO;
+            case SINGLE_CHOICE -> expected.equals(selected) ? scale(points) : ZERO;
+            case TRUE_FALSE -> canonicalTrueFalse(expected).equals(canonicalTrueFalse(selected))
+                    ? scale(points) : ZERO;
             case MULTI_CHOICE -> {
                 long correct = selected.stream().filter(expected::contains).count();
                 long wrong = selected.stream().filter(value -> !expected.contains(value)).count();
@@ -278,6 +280,14 @@ public class GradingService {
             }
             default -> ZERO;
         };
+    }
+
+    private static Set<String> canonicalTrueFalse(Set<String> values) {
+        Set<String> canonical = new LinkedHashSet<>();
+        for (String value : values) {
+            canonical.add(TrueFalse.canonical(value));
+        }
+        return canonical;
     }
 
     private static boolean isAutoGraded(QuestionType type) {

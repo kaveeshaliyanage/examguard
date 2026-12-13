@@ -1,7 +1,8 @@
 # Data Protection Impact Assessment (draft)
 
 **Processing:** validation study of ExamGuard (Stage A mock study, Stage B shadow pilot).
-**Controller:** [institution]. **DPO consulted:** [name, date]. **Review date:** [date].
+**Controller:** Example Institute of Technology (sample). **DPO consulted:** Ms Priyanka Wijesekara,
+Data Protection Officer, 2027-01-15 (sample). **Review date:** 2027-01-29 (sample).
 
 ## 1. Why a DPIA
 
@@ -44,10 +45,12 @@ study exams); grades and disciplinary outcomes; free-text reviewer comments. Enf
 
 ## 5. Rights
 
-Access, rectification, erasure and withdrawal through [contact]. ExamGuard supports per-candidate
+Access, rectification, erasure and withdrawal through dpo@eit.example (sample). ExamGuard supports per-candidate
 erasure; requests are handled within 30 days (the GDPR
 one-month limit).
 
 ## 6. Sign-off
 
-DPO advice: [ ]. Measures approved by: [ ]. Residual risk accepted by: [ ].
+DPO advice: proceed with the controls above (sample). Measures approved by: Prof. Anura Bandara,
+Head of School of Computing (sample). Residual risk accepted by: Research Ethics Committee chair
+(sample).
