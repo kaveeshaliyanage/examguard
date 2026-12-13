@@ -3,8 +3,11 @@
 **Title:** Validating ExamGuard as a review aid for examination integrity: an ungraded mock study
 and a consented shadow-mode pilot.
 
-**Applicant:** [name, role, department]. **Supervisor:** [name]. **Institution:** [name].
-**Planned dates:** Stage A [dates]; Stage B [dates, after Stage A report].
+**Applicant:** Kavindu Rathnayake, final-year researcher, School of Computing (sample).
+**Supervisor:** Dr Malini Gunawardena, Senior Lecturer in Computing (sample).
+**Institution:** Example Institute of Technology (sample).
+**Planned dates:** Stage A 2027-02-15 to 2027-03-12; Stage B 2027-05-03 to 2027-06-25, after the
+Stage A report (sample).
 
 ## 1. Summary for a lay reader
 
@@ -28,7 +31,7 @@ reviewer-confirmed relevant cases within 10 reviews per exam, ExamGuard queue ve
 
 | Group | Number | Recruitment | Inclusion | Exclusion |
 | --- | --- | --- | --- | --- |
-| Stage A volunteers | 24–40 | Open call to [course/department]; no relationship to the study team's teaching | Adult students, any programme | Students taught or assessed by the study team this term |
+| Stage A volunteers | 24–40 | Open call to second-year BSc Computing students, School of Computing (sample); no relationship to the study team's teaching | Adult students, any programme | Students taught or assessed by the study team this term |
 | Stage B candidates | All consenting candidates in 8–15 participating exams (≥ 20 each) | Information sheet with the exam announcement | Enrolled in a participating exam | Withheld consent |
 | Reviewers | 3–5 staff | Invitation | Experience marking written exams | Reviewers who teach the cohort being reviewed (Stage B) |
 
@@ -67,7 +70,7 @@ repository.** Aggregate results only are published.
 ## 7. Consent
 
 Information sheet and consent form: [PARTICIPANT_INFORMATION.md](PARTICIPANT_INFORMATION.md).
-Withdrawal is possible until [date of analysis lock]; after that, data already pseudonymised into
+Withdrawal is possible until 2027-07-31, the analysis lock (sample); after that, data already pseudonymised into
 aggregates cannot be separated.
 
 ## 8. Dissemination

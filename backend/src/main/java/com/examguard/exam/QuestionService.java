@@ -236,6 +236,11 @@ public class QuestionService {
         List<String> selected = key.selectedKeys() == null
                 ? List.of()
                 : key.selectedKeys().stream().filter(value -> value != null && !value.isBlank()).map(String::trim).toList();
+        if (type == QuestionType.TRUE_FALSE) {
+            // The authoring UI, the student renderer and the grader all use TRUE/FALSE; A/B is the
+            // older API spelling and is stored in the canonical form.
+            selected = selected.stream().map(TrueFalse::canonical).toList();
+        }
         List<String> accepted = key.acceptedAnswers() == null
                 ? List.of()
                 : key.acceptedAnswers().stream().filter(value -> value != null && !value.isBlank()).toList();
@@ -253,9 +258,9 @@ public class QuestionService {
                 }
             }
             case TRUE_FALSE -> {
-                if (selected.size() != 1 || !(selected.contains("A") || selected.contains("B"))) {
+                if (selected.size() != 1 || !TrueFalse.KEYS.contains(selected.get(0))) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                            "True/false questions need exactly one of the keys A or B");
+                            "True/false questions need exactly one of the keys TRUE or FALSE");
                 }
             }
             case SHORT_ANSWER -> {

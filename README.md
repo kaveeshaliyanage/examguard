@@ -84,6 +84,10 @@ Three demo exams are seeded (`SEED_DEMO_DATA=true`):
 
 ## Demo flow
 
+A role-by-role guide with a sample exam and an automated 128-check walkthrough of every use case is
+in [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
+
+
 1. Sign in as lecturer at `/login`, open `DEMO-101`, click **Run analysis**.
 2. **Pairs** tab: `C001`/`C002` share a rare phrase and have aligned answer changes.
 3. **Incidents** tab: `C004` visited a prohibited domain shortly before an answer change.

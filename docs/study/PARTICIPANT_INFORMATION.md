@@ -19,10 +19,11 @@ connected. You use a study code, not your name. No camera, microphone or photo i
 affect your studies. Nothing from this exercise is shared with your teachers or used in any
 academic record.
 
-**What happens to the data?** It is stored in [approved storage], used only for this study, and
-deleted by [date]. Results are published as group statistics only.
+**What happens to the data?** It is stored in the School of Computing research file store, access-listed to
+the study team (sample), used only for this study, and deleted by 2028-01-31 (sample). Results are published as group statistics only.
 
-**Contact:** [study lead, email]. **Concerns:** [ethics committee contact].
+**Contact:** Kavindu Rathnayake, examguard-study@eit.example (sample). **Concerns:** Research Ethics
+Committee, ethics@eit.example (sample).
 
 ## Part 2: Stage B real exams (enrolled students)
 
@@ -40,12 +41,12 @@ These help us check the software treats groups fairly. You may leave them blank.
 
 Please tick each box you agree with.
 
-- [ ] I have read the information sheet for [Stage A / Stage B] and had the chance to ask questions.
-- [ ] I understand taking part is voluntary and I can withdraw until [date] without giving a reason
+- [ ] I have read the information sheet for Stage A (sample: use Stage B on the pilot form) and had the chance to ask questions.
+- [ ] I understand taking part is voluntary and I can withdraw until 2027-07-31 (sample) without giving a reason
       and without any effect on my studies or grades.
 - [ ] I understand that study results will not be used in any academic or disciplinary decision
       about me.
-- [ ] I agree that my answers and domain-level website activity during the [practice exam / exam]
+- [ ] I agree that my answers and domain-level website activity during the practice exam (sample: "exam" on the Stage B form)
       may be used for this study as described.
 - [ ] (Optional) I agree to provide my answer language and subject for fairness checks.
 - [ ] I agree that group-level results may be published.

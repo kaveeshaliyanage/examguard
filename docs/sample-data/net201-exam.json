@@ -1,0 +1,116 @@
+{
+  "_comment": "SAMPLE DATA. Fictional exam for demonstrations and the use-case walkthrough (scripts/usecase_walkthrough.py). POST the 'exam' object to /api/exams as a lecturer. Not real course material.",
+  "exam": {
+    "code": "NET-201",
+    "title": "Computer Networks - Midterm (sample)",
+    "description": "Sample midterm covering the transport layer, DNS and congestion control.",
+    "durationMinutes": 60,
+    "allowExtension": true,
+    "maxStrikes": 3,
+    "terminateOnStrikes": false,
+    "instructions": "Answer every question. Course notes on the university site (*.eit.example) are permitted. Answer-sharing and homework-help sites are prohibited. Leaving the exam window is recorded; this exam does not end attempts automatically.",
+    "requiresPin": true,
+    "requiresPreflight": true,
+    "questions": [
+      {
+        "prompt": "Which protocol provides reliable, ordered delivery of a byte stream?",
+        "type": "SINGLE_CHOICE",
+        "points": 2,
+        "maxWords": 0,
+        "content": { "options": [
+          { "key": "A", "text": "UDP" }, { "key": "B", "text": "TCP" },
+          { "key": "C", "text": "ICMP" }, { "key": "D", "text": "ARP" } ] },
+        "answerKey": { "selectedKeys": ["B"] },
+        "explanation": "TCP retransmits lost segments and reorders them before delivery."
+      },
+      {
+        "prompt": "Select every transport-layer protocol.",
+        "type": "MULTI_CHOICE",
+        "points": 4,
+        "maxWords": 0,
+        "content": { "options": [
+          { "key": "A", "text": "TCP" }, { "key": "B", "text": "IP" },
+          { "key": "C", "text": "UDP" }, { "key": "D", "text": "Ethernet" } ] },
+        "answerKey": { "selectedKeys": ["A", "C"] },
+        "explanation": "TCP and UDP run at the transport layer; IP is network layer and Ethernet is link layer."
+      },
+      {
+        "prompt": "A TCP connection is opened with a three-way handshake.",
+        "type": "TRUE_FALSE",
+        "points": 1,
+        "maxWords": 0,
+        "content": { "options": [] },
+        "answerKey": { "selectedKeys": ["TRUE"] },
+        "explanation": "SYN, SYN-ACK and ACK synchronise sequence numbers before data flows."
+      },
+      {
+        "prompt": "Name the protocol that translates domain names into IP addresses.",
+        "type": "SHORT_ANSWER",
+        "points": 3,
+        "maxWords": 20,
+        "answerKey": { "acceptedAnswers": ["DNS", "domain name system"] },
+        "explanation": "DNS resolves names such as www.eit.example to addresses."
+      },
+      {
+        "prompt": "Explain how TCP congestion control reacts to packet loss. Use an example or analogy of your own.",
+        "type": "ESSAY",
+        "points": 10,
+        "maxWords": 400,
+        "answerKey": {
+          "modelAnswer": "Loss is read as congestion: slow start grows the window exponentially, congestion avoidance grows it linearly, and a timeout or three duplicate ACKs cuts the window (multiplicative decrease).",
+          "rubric": "3 marks slow start, 3 marks congestion avoidance (AIMD), 3 marks reaction to loss, 1 mark for a clear example."
+        },
+        "explanation": "Classic Reno halves the window on triple duplicate ACKs and resets it on timeout."
+      },
+      {
+        "prompt": "Compare TCP and UDP for a live video call. Which would you choose and why?",
+        "type": "ESSAY",
+        "points": 8,
+        "maxWords": 300,
+        "answerKey": {
+          "modelAnswer": "UDP: late packets are useless for live media, so retransmission adds delay without value; the application tolerates small loss.",
+          "rubric": "4 marks for the choice with latency reasoning, 4 marks for discussing loss tolerance and head-of-line blocking."
+        },
+        "explanation": "Real-time media prefers timeliness over completeness."
+      },
+      {
+        "prompt": "Read two integers on one line and print their sum.",
+        "type": "CODE",
+        "points": 5,
+        "maxWords": 0,
+        "content": { "language": "PYTHON", "starterCode": "a, b = map(int, input().split())\n" },
+        "answerKey": { "tests": [
+          { "name": "basic", "input": "1 2\n", "expectedOutput": "3\n" },
+          { "name": "negative", "input": "-4 1\n", "expectedOutput": "-3\n", "hidden": true } ] },
+        "explanation": "print(a + b)"
+      }
+    ],
+    "resourceRules": [
+      { "category": "PERMITTED", "domainPattern": "*.eit.example", "note": "University course notes" },
+      { "category": "PERMITTED", "domainPattern": "docs.python.org", "note": "Language reference" },
+      { "category": "PROHIBITED", "domainPattern": "homework-help.example", "note": "Answer-sharing site" },
+      { "category": "PROHIBITED", "domainPattern": "*.chat-answers.example", "note": "Contract cheating" }
+    ]
+  },
+  "staff": [
+    { "role": "ADMIN", "email": "admin@examguard.local", "note": "seeded demo admin" },
+    { "role": "LECTURER", "email": "lecturer@examguard.local", "note": "seeded; owns NET-201" },
+    { "role": "REVIEWER", "email": "reviewer@examguard.local", "note": "seeded global reviewer" },
+    { "role": "LECTURER", "email": "t.fernando@eit.example", "displayName": "Dr Tharindu Fernando", "note": "created by admin; VIEWER on NET-201 (cannot grade)" },
+    { "role": "LECTURER", "email": "s.jayasinghe@eit.example", "displayName": "Ms Sachini Jayasinghe", "note": "created by admin; INVIGILATOR on NET-201" }
+  ],
+  "candidates": [
+    { "code": "S-ACCOUNT", "who": "Nadeesha Perera (student account n.perera@students.eit.example)", "behaviour": "Honest. Joins with the PIN, completes pre-exam checks, loses focus 4 times (record-only exam, never terminated), submits." },
+    { "code": "G01", "who": "guest", "behaviour": "Honest, independent answers; consults permitted course notes." },
+    { "code": "G02", "who": "guest", "behaviour": "Shares an unusual analogy with G03 and edits answers in step with G03." },
+    { "code": "G03", "who": "guest", "behaviour": "Copies G02's essays with small edits." },
+    { "code": "G04", "who": "guest", "behaviour": "Visits the prohibited homework-help.example, then rewrites an essay answer." },
+    { "code": "G05", "who": "guest", "behaviour": "Visits an unclassified site; independent answers." },
+    { "code": "G06", "who": "guest", "behaviour": "Leaves the browser extension disconnected (coverage gap); independent answers." }
+  ],
+  "rosterExam": {
+    "code": "NET-202",
+    "title": "Computer Networks - Quiz 2 (sample, rostered)",
+    "note": "Roster: n.perera@students.eit.example and k.silva@students.eit.example only. Default strike rule (3 strikes ends the attempt). Used to test enrolment, PIN email delivery and automatic termination."
+  }
+}

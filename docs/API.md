@@ -419,6 +419,8 @@ manual submit; `hasPhoto` says whether an identity photo is stored.
 ### `POST /exams/{id}/questions`
 Creates one question (`PUT /exams/{id}/questions/{questionId}` updates, `DELETE` removes). Owner only.
 Types: `SINGLE_CHOICE`, `MULTI_CHOICE`, `TRUE_FALSE`, `SHORT_ANSWER`, `ESSAY`, `CODE`.
+A `TRUE_FALSE` key is `{ "selectedKeys": ["TRUE"] }` or `["FALSE"]`, the same values students submit;
+the legacy `A`/`B` spelling is accepted and stored as `TRUE`/`FALSE`.
 ```json
 {
   "prompt": "Read two integers and print their sum",
